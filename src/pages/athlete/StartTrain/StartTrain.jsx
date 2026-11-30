@@ -18,9 +18,7 @@ import imgMove from "../../../assets/imges/image 13.png";
 import Dumbel from "../../../assets/imges/Dumbbell Large Minimalistic.png";
 import Refresh from "../../../assets/imges/Refresh.svg";
 import ClockCircle from "../../../assets/imges/Clock Circle.svg";
-import Dumbel1 from "../../../assets/Icons/Dumbbell Large Minimalistic.png";
 import Refresh2 from "../../../assets/Icons/Refresh.png";
-import ClockCircle3 from "../../../assets/Icons/Clock Circle.png";
 
 import { api } from "../../../api/client";
 
@@ -67,19 +65,16 @@ function pickDay(days, requestedId) {
 
   if (requested) return requested;
 
-  const today = (new Date().getDay() + 1) % 7;
+  const todayIndex = (new Date().getDay() + 1) % 7;
 
   const todayDay = days.find(
-    (day) =>
-      day.weekday === today && (day.exercises ?? []).length > 0
+    (day) => day.weekday === todayIndex && (day.exercises ?? []).length > 0
   );
 
   if (todayDay) return todayDay;
 
   return (
-    days.find((day) => (day.exercises ?? []).length > 0) ??
-    days[0] ??
-    null
+    days.find((day) => (day.exercises ?? []).length > 0) ?? days[0] ?? null
   );
 }
 
@@ -119,18 +114,28 @@ function setRows(item) {
 }
 
 function groupQueue(items) {
-  const grouped = items.map((item) => ({ ...item, groupId: null, groupIndex: 0, groupSize: 1 }));
+  const grouped = items.map((item) => ({
+    ...item,
+    groupId: null,
+    groupIndex: 0,
+    groupSize: 1,
+  }));
   let groupCounter = 0;
 
   for (let index = 0; index < grouped.length; index += 1) {
     const item = grouped[index];
-    const size = item.system === "superset" ? 2 : item.system === "giantset" ? 3 : 0;
+    const size =
+      item.system === "superset" ? 2 : item.system === "giantset" ? 3 : 0;
 
     if (size === 0) continue;
 
     const members = grouped.slice(index, index + size);
 
-    if (members.length < size || members.some((member) => member.system !== item.system)) continue;
+    if (
+      members.length < size ||
+      members.some((member) => member.system !== item.system)
+    )
+      continue;
 
     groupCounter += 1;
 
@@ -178,14 +183,26 @@ function buildTurns(items) {
   return turns;
 }
 
+// Unique key of one turn (one set of one exercise)
+const turnKey = (t) => `${t.exercise.id}:${t.round}`;
+
+// Index of the next turn that is not logged yet (after `from`, then wrapping around)
+function nextPendingIndex(turns, logged, from) {
+  for (let i = from + 1; i < turns.length; i += 1) {
+    if (!logged.has(turnKey(turns[i]))) return i;
+  }
+
+  for (let i = 0; i < from; i += 1) {
+    if (!logged.has(turnKey(turns[i]))) return i;
+  }
+
+  return -1;
+}
+
 function ExerciseStat({ icon, label }) {
   return (
     <div className="flex min-w-0 items-center gap-1.5">
-      <img
-        className="h-4 w-4 shrink-0 object-contain"
-        src={icon}
-        alt=""
-      />
+      <img className="h-4 w-4 shrink-0 object-contain" src={icon} alt="" />
       <span className="text-xs font-primary-ExtraLight font-medium text-[#6B6F77]">
         {label}
       </span>
@@ -216,6 +233,8 @@ export default function StartTrain() {
   const [queue, setQueue] = useState([]);
   const [assignment, setAssignment] = useState(null);
   const [pos, setPos] = useState(0);
+  const [logged, setLogged] = useState(() => new Set());
+  const [finished, setFinished] = useState(false);
 
   const [showCompleteModal, setShowCompleteModal] = useState(false);
 
@@ -252,12 +271,14 @@ export default function StartTrain() {
 
         setAssignment(picked);
 
-        const day = pickDay(
-          picked?.version?.days ?? [],
-          params.get("day")
-        );
+        const day = pickDay(picked?.version?.days ?? [], params.get("day"));
 
         dayIdRef.current = day?.id ?? null;
+        sessionRef.current = null;
+
+        setPos(0);
+        setLogged(new Set());
+        setFinished(false);
 
         setQueue(
           groupQueue(
@@ -272,9 +293,7 @@ export default function StartTrain() {
               distanceM: item.distance_m ?? null,
               rest: item.rest_seconds ?? 0,
               weightKg:
-                item.target_weight_g == null
-                  ? null
-                  : item.target_weight_g / 1000,
+                item.target_weight_g == null ? null : item.target_weight_g / 1000,
               weightLabel:
                 item.target_weight_g == null
                   ? "بدون وزن هدف"
@@ -284,9 +303,7 @@ export default function StartTrain() {
               rpe: item.rpe ?? null,
               rir: item.rir ?? null,
               setType: item.set_type ?? "",
-              setDetails: Array.isArray(item.set_details)
-                ? item.set_details
-                : [],
+              setDetails: Array.isArray(item.set_details) ? item.set_details : [],
               image: imgMove,
             }))
           )
@@ -324,20 +341,43 @@ export default function StartTrain() {
   const turns = useMemo(() => buildTurns(queue), [queue]);
   const turn = turns[pos] ?? null;
   const current = turn?.exercise ?? null;
-  const nextTurn = turns[pos + 1] ?? null;
 
-  const currentStep = turn?.round ?? 1;
+  // Prefill the inputs with what the coach prescribed for this exact set
+  useEffect(() => {
+    if (!turn) return;
+
+    const ex = turn.exercise;
+    const row = setRows(ex)[turn.round - 1] ?? {};
+
+    setAmount(
+      ex.tracking === "duration"
+        ? String(ex.durationSeconds ?? "")
+        : ex.tracking === "distance"
+          ? String(ex.distanceM ?? "")
+          : String(row.reps ?? "")
+    );
+    setWeightKg(row.weight != null && row.weight !== "" ? String(row.weight) : "");
+  }, [turn]);
+
+  const nextIdx = nextPendingIndex(turns, logged, pos);
+  const nextTurn = nextIdx >= 0 ? turns[nextIdx] : null;
+
+  const isGrouped = current?.groupId != null;
+  const roundTotal = turn?.roundTotal ?? 1;
+  const currentRound = turn?.round ?? 1;
+  const stepCount = isGrouped ? roundTotal : current?.sets ?? 1;
   const totalSets = current?.sets ?? 1;
-  const isLastSet = currentStep === totalSets;
-  const isLastTurn = pos >= turns.length - 1;
+  const currentStep = currentRound;
+
   const rows = current ? setRows(current) : [];
   const currentRow = rows[currentStep - 1] ?? {};
   const system = SYSTEM_META[current?.system] ?? SYSTEM_META.normal;
-  const isGrouped = current?.groupId != null;
+
   const groupMembers = isGrouped
     ? queue.filter((item) => item.groupId === current.groupId)
     : [];
   const groupPartners = groupMembers.filter((item) => item.id !== current?.id);
+
   const isDuration = current?.tracking === "duration";
   const isDistance = current?.tracking === "distance";
   const amountLabel = isDuration
@@ -351,45 +391,76 @@ export default function StartTrain() {
     : isDistance
       ? `مثلاً ${current?.distanceM ?? 500}`
       : `مثلاً ${currentRow.reps || 12}`;
-  const showWeight = current?.tracking === "weight_reps" || current?.weightKg != null;
+  const showWeight =
+    current?.tracking === "weight_reps" || current?.weightKg != null;
   const prescribedText = isDuration
     ? `${current?.durationSeconds ?? "—"} ثانیه`
     : isDistance
       ? `${current?.distanceM ?? "—"} متر`
-      : `${currentRow.reps || "—"} تکرار`;
+      : currentRow.reps
+        ? `${currentRow.reps} تکرار`
+        : "تا ناتوانی";
 
-  const completedSets = current
-    ? turns.slice(0, pos).filter((item) => item.exercise.id === current.id).length
-    : 0;
-  const progressPercent =
-    totalSets <= 0 ? 0 : (completedSets / totalSets) * 100;
+  const currentTurns = current
+    ? turns.filter((item) => item.exercise.id === current.id)
+    : [];
+  const completedSets = currentTurns.filter((item) =>
+    logged.has(turnKey(item))
+  ).length;
+
+  const groupTurns = isGrouped
+    ? turns.filter((item) => item.exercise.groupId === current.groupId)
+    : [];
+  const completedRounds = isGrouped
+    ? Array.from({ length: roundTotal }, (_, i) => i + 1).filter((round) => {
+        const roundTurns = groupTurns.filter((item) => item.round === round);
+        return (
+          roundTurns.length > 0 &&
+          roundTurns.every((item) => logged.has(turnKey(item)))
+        );
+      }).length
+    : completedSets;
+
+  const progressPercent = isGrouped
+    ? (groupTurns.filter((item) => logged.has(turnKey(item))).length /
+        Math.max(1, groupTurns.length)) *
+      100
+    : (completedSets / Math.max(1, totalSets)) * 100;
+
+  const isLastSet = isGrouped
+    ? groupTurns.filter((item) => !logged.has(turnKey(item))).length === 1
+    : currentTurns.filter((item) => !logged.has(turnKey(item))).length === 1;
 
   const upcoming = useMemo(() => {
     const seen = new Set();
     const list = [];
+    const ordered = [...turns.slice(pos + 1), ...turns.slice(0, pos)];
 
-    for (let index = pos + 1; index < turns.length; index += 1) {
-      const exercise = turns[index].exercise;
+    ordered.forEach((item) => {
+      const exercise = item.exercise;
 
-      if (exercise.id !== current?.id && !seen.has(exercise.id)) {
+      if (
+        exercise.id !== current?.id &&
+        !logged.has(turnKey(item)) &&
+        !seen.has(exercise.id)
+      ) {
         seen.add(exercise.id);
         list.push(exercise);
       }
-    }
+    });
 
     return list;
-  }, [turns, pos, current]);
+  }, [turns, pos, current, logged]);
 
   const resetTurn = () => {
-    setAmount("");
-    setWeightKg("");
     setRestLeft(null);
     setError("");
     setNotice("");
   };
 
   const jumpToTurn = (target) => {
-    if (target < pos || target >= turns.length) return;
+    if (target < 0 || target >= turns.length) return;
+    if (logged.has(turnKey(turns[target]))) return;
 
     setPos(target);
     setShowCompleteModal(false);
@@ -397,38 +468,39 @@ export default function StartTrain() {
   };
 
   const goToExercise = (id) => {
-    const target = turns.findIndex(
-      (item, index) => index >= pos && item.exercise.id === id
+    jumpToTurn(
+      turns.findIndex(
+        (item) => item.exercise.id === id && !logged.has(turnKey(item))
+      )
     );
-
-    jumpToTurn(target);
   };
 
   const goToSet = (set) => {
-    const target = turns.findIndex(
-      (item, index) =>
-        index >= pos && item.exercise.id === current.id && item.round === set
+    jumpToTurn(
+      turns.findIndex(
+        (item) =>
+          item.round === set &&
+          !logged.has(turnKey(item)) &&
+          (isGrouped
+            ? item.exercise.groupId === current.groupId
+            : item.exercise.id === current.id)
+      )
     );
-
-    jumpToTurn(target);
-  };
-
-  const goToRound = (round) => {
-    const target = turns.findIndex(
-      (item, index) =>
-        index >= pos &&
-        item.exercise.groupId === current.groupId &&
-        item.round === round
-    );
-
-    jumpToTurn(target);
   };
 
   async function handleFinishSet(quick) {
     const value = quick?.amount ?? amount;
     const kilos = quick?.weight ?? weightKg;
 
-    if (!assignment || !current || !turn || value === "" || Number(value) <= 0) return;
+    if (
+      finished ||
+      !assignment ||
+      !current ||
+      !turn ||
+      value === "" ||
+      Number(value) <= 0
+    )
+      return;
 
     setPending(true);
     setError("");
@@ -436,18 +508,15 @@ export default function StartTrain() {
 
     try {
       if (!sessionRef.current) {
-        const started = await api(
-          "/api/v1/athlete/workout-sessions",
-          {
-            method: "POST",
-            body: {
-              source: "prescribed",
-              performed_on: today(),
-              workout_assignment_id: assignment.id,
-              workout_day_id: dayIdRef.current,
-            },
-          }
-        );
+        const started = await api("/api/v1/athlete/workout-sessions", {
+          method: "POST",
+          body: {
+            source: "prescribed",
+            performed_on: today(),
+            workout_assignment_id: assignment.id,
+            workout_day_id: dayIdRef.current,
+          },
+        });
 
         sessionRef.current = started.id;
       }
@@ -467,28 +536,34 @@ export default function StartTrain() {
         payload.weight_g = Math.round(Number(kilos) * 1000);
       }
 
-      await api(
-        `/api/v1/athlete/workout-sessions/${sessionRef.current}/sets`,
-        {
-          method: "POST",
-          body: payload,
-        }
-      );
+      await api(`/api/v1/athlete/workout-sessions/${sessionRef.current}/sets`, {
+        method: "POST",
+        body: payload,
+      });
 
-      setAmount("");
-      setWeightKg("");
+      const newLogged = new Set(logged);
+      newLogged.add(turnKey(turn));
+      setLogged(newLogged);
 
-      if (!nextTurn) {
+      const next = nextPendingIndex(turns, newLogged, pos);
+
+      if (next === -1) {
+        // TODO: if your API has an endpoint to close the session
+        // (e.g. PATCH/POST .../workout-sessions/:id/complete) call it here.
+        setFinished(true);
         setShowCompleteModal(true);
         return;
       }
 
+      const following = turns[next];
       const sameRoundGroup =
-        nextTurn.exercise.groupId === current.groupId &&
-        nextTurn.round === turn.round;
-      const exerciseDone = !turns
-        .slice(pos + 1)
-        .some((item) => item.exercise.id === current.id);
+        isGrouped &&
+        following.exercise.groupId === current.groupId &&
+        following.round === turn.round;
+      const exerciseDone = !turns.some(
+        (item) =>
+          item.exercise.id === current.id && !newLogged.has(turnKey(item))
+      );
 
       if (!sameRoundGroup) {
         const restSeconds = Number(currentRow.rest) || 0;
@@ -496,15 +571,21 @@ export default function StartTrain() {
         if (restSeconds > 0) setRestLeft(restSeconds);
       }
 
-      if (exerciseDone) {
-        setNotice(`ست‌های ${current.title} کامل شد؛ حرکت بعدی: ${nextTurn.exercise.title}`);
-      } else if (sameRoundGroup) {
-        setNotice(`حالا مستقیم برو سراغ: ${nextTurn.exercise.title}`);
+      if (sameRoundGroup) {
+        setNotice(`حالا مستقیم برو سراغ: ${following.exercise.title}`);
+      } else if (isGrouped) {
+        setNotice(
+          `راند ${turn.round} از ${turn.roundTotal} کامل شد؛ حرکت بعدی: ${following.exercise.title}`
+        );
+      } else if (exerciseDone) {
+        setNotice(
+          `ست‌های ${current.title} کامل شد؛ حرکت بعدی: ${following.exercise.title}`
+        );
       } else {
         setNotice("ست با موفقیت ثبت شد.");
       }
 
-      setPos(pos + 1);
+      setPos(next);
     } catch (caught) {
       setError(caught.message || "ثبت ست انجام نشد.");
     } finally {
@@ -526,9 +607,9 @@ export default function StartTrain() {
   };
 
   const handleSkipSet = () => {
-    if (isLastTurn) return;
+    if (nextIdx === -1) return;
 
-    setPos(pos + 1);
+    setPos(nextIdx);
     resetTurn();
   };
 
@@ -540,9 +621,7 @@ export default function StartTrain() {
       >
         <div className="flex flex-col items-center gap-4 rounded-3xl bg-white px-10 py-12 shadow-sm">
           <div className="h-10 w-10 animate-spin rounded-full border-4 border-[#D9E9FF] border-t-[#007BFF]" />
-          <p className="text-sm text-[#6B6F77]">
-            در حال دریافت برنامه تمرینی...
-          </p>
+          <p className="text-sm text-[#6B6F77]">در حال دریافت برنامه تمرینی...</p>
         </div>
       </div>
     );
@@ -582,6 +661,23 @@ export default function StartTrain() {
       </div>
     );
   }
+
+  const heroRepsValue = isDuration
+    ? `${current.durationSeconds ?? "—"} ثانیه`
+    : isDistance
+      ? `${current.distanceM ?? "—"} متر`
+      : currentRow.reps
+        ? `${currentRow.reps} بار`
+        : "تا ناتوانی";
+
+  const cellText = (exercise, row) =>
+    exercise.tracking === "duration"
+      ? `${exercise.durationSeconds ?? "—"} ثانیه`
+      : exercise.tracking === "distance"
+        ? `${exercise.distanceM ?? "—"} متر`
+        : row.reps === ""
+          ? "تا ناتوانی"
+          : `${row.reps} بار`;
 
   return (
     <div
@@ -657,7 +753,9 @@ export default function StartTrain() {
                 </span>
 
                 {current.system !== "normal" ? (
-                  <span className={`rounded-full px-3 py-1 text-[11px] font-bold ${system.tone}`}>
+                  <span
+                    className={`rounded-full px-3 py-1 text-[11px] font-bold ${system.tone}`}
+                  >
                     {system.label}
                   </span>
                 ) : null}
@@ -678,21 +776,23 @@ export default function StartTrain() {
                   </span>
 
                   {groupPartners.map((partner) => (
-                    <button
+                    <span
                       key={partner.id}
-                      type="button"
-                      onClick={() => goToExercise(partner.id)}
-                      className="rounded-full border border-white/30 bg-white/15 px-3 py-1 text-[11px] font-medium text-white backdrop-blur-sm transition hover:bg-white/25"
+                      className="rounded-full border border-white/30 bg-white/15 px-3 py-1 text-[11px] font-medium text-white backdrop-blur-sm"
                     >
                       {partner.title} • {partner.sets} ست
-                    </button>
+                    </span>
                   ))}
                 </div>
               ) : null}
 
-              {isGrouped && nextTurn && nextTurn.exercise.groupId === current.groupId && nextTurn.round === turn.round ? (
+              {isGrouped &&
+              nextTurn &&
+              nextTurn.exercise.groupId === current.groupId &&
+              nextTurn.round === turn.round ? (
                 <p className="mt-3 text-xs font-semibold text-white sm:text-sm">
-                  بعد از این ست، مستقیم برو سراغ {nextTurn.exercise.title} — این دو تا با هم یک ست حساب می‌شوند.
+                  بعد از این ست، مستقیم برو سراغ {nextTurn.exercise.title} — این
+                  دو تا با هم یک ست حساب می‌شوند.
                 </p>
               ) : null}
 
@@ -709,13 +809,13 @@ export default function StartTrain() {
 
                 {showWeight ? (
                   <HeroStat
-                    icon={
-                      <BoltOutlinedIcon
-                        sx={{ fontSize: 20, color: "white" }}
-                      />
-                    }
+                    icon={<BoltOutlinedIcon sx={{ fontSize: 20, color: "white" }} />}
                     label="وزن هدف"
-                    value={current.weightLabel}
+                    value={
+                      currentRow.weight
+                        ? `${currentRow.weight} کیلوگرم`
+                        : current.weightLabel
+                    }
                   />
                 ) : null}
 
@@ -727,27 +827,21 @@ export default function StartTrain() {
                       className="h-5 w-5 object-contain brightness-0 invert"
                     />
                   }
-                  label={isDuration ? "زمان هدف" : isDistance ? "مسافت هدف" : "تعداد تکرار"}
-                  value={isDuration ? `${current.durationSeconds ?? "—"} ثانیه` : isDistance ? `${current.distanceM ?? "—"} متر` : `${currentRow.reps ?? "—"} بار`}
+                  label={
+                    isDuration ? "زمان هدف" : isDistance ? "مسافت هدف" : "تعداد تکرار"
+                  }
+                  value={heroRepsValue}
                 />
 
                 <HeroStat
-                  icon={
-                    <TimerOutlinedIcon
-                      sx={{ fontSize: 19, color: "white" }}
-                    />
-                  }
+                  icon={<TimerOutlinedIcon sx={{ fontSize: 19, color: "white" }} />}
                   label="زمان استراحت"
                   value={`${currentRow.rest ?? current.rest} ثانیه`}
                 />
 
                 {current.tempo ? (
                   <HeroStat
-                    icon={
-                      <TimerOutlinedIcon
-                        sx={{ fontSize: 19, color: "white" }}
-                      />
-                    }
+                    icon={<TimerOutlinedIcon sx={{ fontSize: 19, color: "white" }} />}
                     label="تمپو"
                     value={current.tempo}
                   />
@@ -755,21 +849,13 @@ export default function StartTrain() {
 
                 {current.rpe != null ? (
                   <HeroStat
-                    icon={
-                      <BoltOutlinedIcon
-                        sx={{ fontSize: 20, color: "white" }}
-                      />
-                    }
+                    icon={<BoltOutlinedIcon sx={{ fontSize: 20, color: "white" }} />}
                     label="شدت (RPE)"
                     value={`${current.rpe} از ۱۰`}
                   />
                 ) : current.rir != null ? (
                   <HeroStat
-                    icon={
-                      <BoltOutlinedIcon
-                        sx={{ fontSize: 20, color: "white" }}
-                      />
-                    }
+                    icon={<BoltOutlinedIcon sx={{ fontSize: 20, color: "white" }} />}
                     label="ذخیره تکرار (RIR)"
                     value={`${current.rir} تکرار مانده`}
                   />
@@ -783,21 +869,27 @@ export default function StartTrain() {
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h3 className="font-bold text-[#374151]">
-                  {isGrouped ? "برنامه راندهای این سوپرست" : "برنامه ست‌های این حرکت"}
+                  {isGrouped
+                    ? `برنامه راندهای این ${system.label}`
+                    : "برنامه ست‌های این حرکت"}
                 </h3>
                 <p className="mt-1 text-xs text-[#9AA1AB]">
                   {isGrouped
                     ? "هر راند یک ست از هر حرکت است؛ وقتی راند کامل شد، یک ست حساب می‌شود. روی راند بزن تا به آن بروی."
                     : current.system === "pyramid"
                       ? "تکرار و وزنه هر ست فرق می‌کند؛ روی ست فعلی تمرکز کن."
-                      : current.system === "restpause"
-                        ? "هر ردیف یک مینی‌ست است؛ استراحت کوتاه بینشان را رعایت کن."
-                        : "برای انتخاب ست، روی ردیف آن بزن."}
+                      : current.system === "dropset"
+                        ? "وزنه هر ردیف کمتر از قبلی است؛ بدون استراحت پشت‌سرهم بزن."
+                        : current.system === "restpause"
+                          ? "هر ردیف یک مینی‌ست است؛ استراحت کوتاه بینشان را رعایت کن."
+                          : "برای انتخاب ست، روی ردیف آن بزن."}
                 </p>
               </div>
 
               <div className="rounded-xl bg-blue-50 px-3 py-2 text-xs font-semibold text-[#007BFF]">
-                {completedSets} از {totalSets} ست تکمیل شده
+                {isGrouped
+                  ? `${completedRounds} از ${roundTotal} راند تکمیل شده`
+                  : `${completedSets} از ${totalSets} ست تکمیل شده`}
               </div>
             </div>
 
@@ -810,14 +902,24 @@ export default function StartTrain() {
             </div>
 
             {/* Steps */}
-            <div className="mt-5 grid gap-2" style={{ gridTemplateColumns: `repeat(${totalSets}, minmax(0, 1fr))` }}>
-              {Array.from({ length: totalSets }, (_, index) => {
+            <div
+              className="mt-5 grid gap-2"
+              style={{ gridTemplateColumns: `repeat(${stepCount}, minmax(0, 1fr))` }}
+            >
+              {Array.from({ length: stepCount }, (_, index) => {
                 const step = index + 1;
-                const turnIndex = turns.findIndex(
-                  (item) => item.exercise.id === current.id && item.round === step
-                );
-                const isDone = turnIndex !== -1 && turnIndex < pos;
-                const isCurrent = step === currentStep;
+                const stepTurns = isGrouped
+                  ? turns.filter(
+                      (item) =>
+                        item.exercise.groupId === current.groupId && item.round === step
+                    )
+                  : turns.filter(
+                      (item) => item.exercise.id === current.id && item.round === step
+                    );
+                const isDone =
+                  stepTurns.length > 0 &&
+                  stepTurns.every((item) => logged.has(turnKey(item)));
+                const isCurrent = step === currentRound;
 
                 return (
                   <button
@@ -835,11 +937,7 @@ export default function StartTrain() {
                             : "bg-[#F0F4FA] text-[#9AA1AB]"
                       }`}
                     >
-                      {isDone ? (
-                        <CheckIcon fontSize="small" />
-                      ) : (
-                        step
-                      )}
+                      {isDone ? <CheckIcon fontSize="small" /> : step}
                     </div>
 
                     <span
@@ -851,7 +949,9 @@ export default function StartTrain() {
                             : "text-[#A0A7B1]"
                       }`}
                     >
-                      {isGrouped ? `راند ${SET_LABELS[index] ?? step}` : `ست ${SET_LABELS[index] ?? step}`}
+                      {isGrouped
+                        ? `راند ${SET_LABELS[index] ?? step}`
+                        : `ست ${SET_LABELS[index] ?? step}`}
                     </span>
                   </button>
                 );
@@ -861,22 +961,25 @@ export default function StartTrain() {
             {/* Per-set table */}
             {isGrouped ? (
               <div className="mt-6 space-y-2">
-                {Array.from({ length: turn.roundTotal }, (_, index) => {
+                {Array.from({ length: roundTotal }, (_, index) => {
                   const round = index + 1;
                   const roundTurns = turns.filter(
                     (item) =>
-                      item.exercise.groupId === current.groupId &&
-                      item.round === round
+                      item.exercise.groupId === current.groupId && item.round === round
                   );
-                  const isDone = roundTurns.length > 0 && roundTurns.every((item) => turns.indexOf(item) < pos);
+                  const isDone =
+                    roundTurns.length > 0 &&
+                    roundTurns.every((item) => logged.has(turnKey(item)));
                   const isCurrent = round === turn.round;
-                  const lastRow = setRows(roundTurns[roundTurns.length - 1]?.exercise ?? current)[round - 1] ?? {};
+                  const lastTurn = roundTurns[roundTurns.length - 1];
+                  const lastRow =
+                    setRows(lastTurn?.exercise ?? current)[round - 1] ?? {};
 
                   return (
                     <button
                       key={round}
                       type="button"
-                      onClick={() => goToRound(round)}
+                      onClick={() => goToSet(round)}
                       className={`flex w-full flex-wrap items-center gap-x-4 gap-y-1 rounded-2xl border px-4 py-3 text-right text-xs transition sm:text-sm ${
                         isCurrent
                           ? "border-blue-200 bg-blue-50/70 font-bold text-[#007BFF]"
@@ -886,9 +989,13 @@ export default function StartTrain() {
                       }`}
                     >
                       <span className="flex items-center gap-2">
-                        {isDone ? <CheckIcon fontSize="small" className="text-[#007BFF]" /> : null}
+                        {isDone ? (
+                          <CheckIcon fontSize="small" className="text-[#007BFF]" />
+                        ) : null}
                         راند {SET_LABELS[index] ?? round}
-                        {isCurrent ? <span className="text-[10px] font-semibold">• فعلی</span> : null}
+                        {isCurrent ? (
+                          <span className="text-[10px] font-semibold">• فعلی</span>
+                        ) : null}
                       </span>
 
                       {roundTurns.map((item) => {
@@ -896,14 +1003,7 @@ export default function StartTrain() {
 
                         return (
                           <span key={item.exercise.id}>
-                            {item.exercise.title}:{" "}
-                            {item.exercise.tracking === "duration"
-                              ? `${item.exercise.durationSeconds ?? "—"} ثانیه`
-                              : item.exercise.tracking === "distance"
-                                ? `${item.exercise.distanceM ?? "—"} متر`
-                                : row.reps === ""
-                                  ? "تا ناتوانی"
-                                  : `${row.reps} بار`}
+                            {item.exercise.title}: {cellText(item.exercise, row)}
                             {row.weight ? `، ${row.weight} کیلو` : ""}
                           </span>
                         );
@@ -920,17 +1020,16 @@ export default function StartTrain() {
               <div className="mt-6 overflow-hidden rounded-2xl border border-slate-100">
                 <div className="grid grid-cols-4 gap-2 bg-[#F5F7FB] px-4 py-2.5 text-[11px] font-semibold text-[#7B8491] sm:text-xs">
                   <span>ست</span>
-                  <span className="text-center">{isDuration ? "زمان" : isDistance ? "مسافت" : "تکرار"}</span>
+                  <span className="text-center">
+                    {isDuration ? "زمان" : isDistance ? "مسافت" : "تکرار"}
+                  </span>
                   <span className="text-center">وزنه</span>
                   <span className="text-center">استراحت</span>
                 </div>
 
                 {rows.map((row, index) => {
                   const step = index + 1;
-                  const turnIndex = turns.findIndex(
-                    (item) => item.exercise.id === current.id && item.round === step
-                  );
-                  const isDone = turnIndex !== -1 && turnIndex < pos;
+                  const isDone = logged.has(`${current.id}:${step}`);
                   const isCurrent = step === currentStep;
 
                   return (
@@ -947,19 +1046,15 @@ export default function StartTrain() {
                       } ${index !== rows.length - 1 ? "border-b border-slate-100" : ""}`}
                     >
                       <span className="flex items-center gap-2 text-right">
-                        {isDone ? <CheckIcon fontSize="small" className="text-[#007BFF]" /> : null}
+                        {isDone ? (
+                          <CheckIcon fontSize="small" className="text-[#007BFF]" />
+                        ) : null}
                         ست {SET_LABELS[index] ?? step}
-                        {isCurrent ? <span className="text-[10px] font-semibold">• فعلی</span> : null}
+                        {isCurrent ? (
+                          <span className="text-[10px] font-semibold">• فعلی</span>
+                        ) : null}
                       </span>
-                      <span className="text-center">
-                        {isDuration
-                          ? `${current.durationSeconds ?? "—"} ثانیه`
-                          : isDistance
-                            ? `${current.distanceM ?? "—"} متر`
-                            : row.reps === ""
-                              ? "تا ناتوانی"
-                              : `${row.reps} بار`}
-                      </span>
+                      <span className="text-center">{cellText(current, row)}</span>
                       <span className="text-center">
                         {row.weight === "" ? "—" : `${row.weight} کیلو`}
                       </span>
@@ -997,17 +1092,18 @@ export default function StartTrain() {
             {/* Set form */}
             <div className="mt-8 border-t border-slate-100 pt-6">
               <div className="mb-5">
-                <h3 className="font-bold text-[#374151]">
-                  ثبت عملکرد این ست
-                </h3>
+                <h3 className="font-bold text-[#374151]">ثبت عملکرد این ست</h3>
                 <p className="mt-1 text-xs text-[#9AA1AB]">
-                  تجویز مربی برای {isGrouped ? `راند ${turn.round}` : `ست ${currentStep}`}: {prescribedText}
+                  تجویز مربی برای {isGrouped ? `راند ${turn.round}` : `ست ${currentStep}`}:{" "}
+                  {prescribedText}
                   {currentRow.weight ? `، ${currentRow.weight} کیلو` : ""}
                   {currentRow.rest ? `، ${currentRow.rest} ثانیه استراحت بعدش` : ""}
                 </p>
               </div>
 
-              <div className={`grid grid-cols-1 gap-4 ${showWeight ? "sm:grid-cols-2" : ""}`}>
+              <div
+                className={`grid grid-cols-1 gap-4 ${showWeight ? "sm:grid-cols-2" : ""}`}
+              >
                 <label className="block min-w-0">
                   <span className="mb-2 block text-sm font-medium text-[#596273]">
                     {amountLabel}
@@ -1034,7 +1130,9 @@ export default function StartTrain() {
                   <label className="block min-w-0">
                     <span className="mb-2 block text-sm font-medium text-[#596273]">
                       وزن انجام‌شده
-                      <span className="mr-1 text-xs font-normal text-[#9AA1AB]">(اختیاری)</span>
+                      <span className="mr-1 text-xs font-normal text-[#9AA1AB]">
+                        (اختیاری)
+                      </span>
                     </span>
 
                     <div className="relative">
@@ -1043,7 +1141,9 @@ export default function StartTrain() {
                         min="0"
                         step="0.5"
                         inputMode="decimal"
-                        placeholder={currentRow.weight ? `مثلاً ${currentRow.weight}` : "مثلاً ۲۰"}
+                        placeholder={
+                          currentRow.weight ? `مثلاً ${currentRow.weight}` : "مثلاً ۲۰"
+                        }
                         value={weightKg}
                         onChange={(event) => setWeightKg(event.target.value)}
                         className="w-full rounded-2xl border border-slate-200 bg-[#FAFBFD] px-4 py-3.5 text-sm text-[#374151] outline-none transition placeholder:text-[#B5BBC4] focus:border-[#007BFF] focus:bg-white focus:ring-4 focus:ring-blue-50"
@@ -1062,7 +1162,7 @@ export default function StartTrain() {
                 <button
                   type="button"
                   onClick={handleSkipSet}
-                  disabled={isLastTurn || pending}
+                  disabled={nextIdx === -1 || pending || finished}
                   className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl border border-[#DCEAFF] bg-[#F2F7FF] px-5 text-sm font-semibold text-[#5379B8] transition hover:bg-[#E7F1FF] disabled:cursor-not-allowed disabled:opacity-40 sm:w-auto sm:min-w-[180px]"
                 >
                   <SkipNextRoundedIcon fontSize="small" />
@@ -1074,6 +1174,7 @@ export default function StartTrain() {
                   onClick={handleQuickLog}
                   disabled={
                     pending ||
+                    finished ||
                     (currentRow.reps === "" && !isDuration && !isDistance) ||
                     (isDuration && current.durationSeconds == null) ||
                     (isDistance && current.distanceM == null)
@@ -1087,11 +1188,7 @@ export default function StartTrain() {
                 <button
                   type="button"
                   onClick={() => handleFinishSet()}
-                  disabled={
-                    pending ||
-                    amount === "" ||
-                    Number(amount) <= 0
-                  }
+                  disabled={pending || finished || amount === "" || Number(amount) <= 0}
                   className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-[#007BFF] px-7 text-sm font-bold text-white shadow-lg shadow-blue-500/15 transition hover:bg-blue-600 disabled:cursor-not-allowed disabled:opacity-50 sm:mr-auto sm:w-auto sm:min-w-[200px]"
                 >
                   {pending ? (
@@ -1108,10 +1205,12 @@ export default function StartTrain() {
                 </button>
               </div>
 
-              {isLastSet && (
+              {isLastSet && !finished && (
                 <p className="mt-4 flex items-center gap-2 text-xs text-emerald-600">
                   <CheckIcon fontSize="small" />
-                  این آخرین ست این حرکت است.
+                  {isGrouped
+                    ? "این آخرین ست این گروه است."
+                    : "این آخرین ست این حرکت است."}
                 </p>
               )}
             </div>
@@ -1121,9 +1220,7 @@ export default function StartTrain() {
           <section className="mt-5 rounded-3xl border border-slate-100 bg-white p-4 shadow-sm sm:p-6">
             <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h3 className="font-bold text-[#374151]">
-                  حرکات بعدی
-                </h3>
+                <h3 className="font-bold text-[#374151]">حرکات بعدی</h3>
                 <p className="mt-1 text-xs text-[#9AA1AB]">
                   برای رفتن به حرکت دیگر، آن را انتخاب کن.
                 </p>
@@ -1170,17 +1267,18 @@ export default function StartTrain() {
                         </h4>
 
                         {exercise.system !== "normal" ? (
-                          <span className={`mt-1.5 inline-block rounded-full px-2 py-0.5 text-[10px] font-bold ${meta.tone}`}>
+                          <span
+                            className={`mt-1.5 inline-block rounded-full px-2 py-0.5 text-[10px] font-bold ${meta.tone}`}
+                          >
                             {meta.label}
-                            {exercise.groupId ? ` • ${exercise.groupIndex + 1} از ${exercise.groupSize}` : ""}
+                            {exercise.groupId
+                              ? ` • ${exercise.groupIndex + 1} از ${exercise.groupSize}`
+                              : ""}
                           </span>
                         ) : null}
 
                         <div className="mt-3 flex flex-wrap gap-x-3 gap-y-2">
-                          <ExerciseStat
-                            icon={Dumbel}
-                            label={`${exercise.sets} ست`}
-                          />
+                          <ExerciseStat icon={Dumbel} label={`${exercise.sets} ست`} />
 
                           <ExerciseStat
                             icon={Refresh}
@@ -1189,14 +1287,13 @@ export default function StartTrain() {
                                 ? `${exercise.durationSeconds ?? "—"} ثانیه`
                                 : exercise.tracking === "distance"
                                   ? `${exercise.distanceM ?? "—"} متر`
-                                  : `${exercise.reps ?? "—"} تکرار`
+                                  : exercise.reps != null
+                                    ? `${exercise.reps} تکرار`
+                                    : "تا ناتوانی"
                             }
                           />
 
-                          <ExerciseStat
-                            icon={ClockCircle}
-                            label={`${exercise.rest} ثانیه`}
-                          />
+                          <ExerciseStat icon={ClockCircle} label={`${exercise.rest} ثانیه`} />
                         </div>
                       </div>
 
@@ -1215,11 +1312,13 @@ export default function StartTrain() {
                 </div>
 
                 <p className="text-sm font-semibold text-[#596273]">
-                  به آخرین حرکت رسیدی!
+                  {finished ? "تمرین امروز کامل شد!" : "به آخرین حرکت رسیدی!"}
                 </p>
 
                 <p className="mt-1 text-xs text-[#A0A7B1]">
-                  بعد از تکمیل این حرکت، تمام حرکات برنامه ثبت شده‌اند.
+                  {finished
+                    ? "تمام ست‌های برنامه ثبت شده‌اند."
+                    : "بعد از تکمیل این حرکت، تمام حرکات برنامه ثبت شده‌اند."}
                 </p>
               </div>
             )}
@@ -1227,7 +1326,7 @@ export default function StartTrain() {
         </main>
       </div>
 
-      {/* Exercise completion modal */}
+      {/* Completion modal */}
       {showCompleteModal && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-[#101827]/55 px-4 py-6 backdrop-blur-sm"
@@ -1254,31 +1353,21 @@ export default function StartTrain() {
               تمرین کامل شد
             </span>
 
-            <h2 className="mt-4 text-xl font-bold text-[#374151]">
-              آفرین، عالی بود!
-            </h2>
+            <h2 className="mt-4 text-xl font-bold text-[#374151]">آفرین، عالی بود!</h2>
 
             <p className="mt-2 text-sm leading-7 text-[#929AA5]">
-              تمام ست‌های
-              <span className="mx-1 font-semibold text-[#596273]">
-                {current.title}
-              </span>
-              را انجام دادی.
+              تمام ست‌های برنامه امروز را ثبت کردی.
             </p>
 
             <div className="my-6 grid grid-cols-2 gap-3">
               <div className="rounded-2xl bg-[#F5F7FB] p-4">
-                <p className="text-xs text-[#929AA5]">ست‌های تکمیل‌شده</p>
-                <p className="mt-2 text-xl font-bold text-[#007BFF]">
-                  {totalSets}
-                </p>
+                <p className="text-xs text-[#929AA5]">ست‌های ثبت‌شده</p>
+                <p className="mt-2 text-xl font-bold text-[#007BFF]">{logged.size}</p>
               </div>
 
               <div className="rounded-2xl bg-[#F5F7FB] p-4">
-                <p className="text-xs text-[#929AA5]">حرکات باقی‌مانده</p>
-                <p className="mt-2 text-xl font-bold text-[#374151]">
-                  {upcoming.length}
-                </p>
+                <p className="text-xs text-[#929AA5]">تعداد حرکات</p>
+                <p className="mt-2 text-xl font-bold text-[#374151]">{queue.length}</p>
               </div>
             </div>
 

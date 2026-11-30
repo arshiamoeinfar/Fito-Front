@@ -636,7 +636,7 @@ export default function AnalysisPage() {
               actionLabel={toolsOpen ? "بستن ثبت‌ها" : "ثبت اطلاعات و گزارش"}
             />
             <div className="col-span-12 lg:col-span-6">
-              <AIAnalysisCard text={analysisText} />
+              <AIAnalysisCard   observations={observations} />
             </div>
             <div className="col-span-12 sm:col-span-6 lg:col-span-3">
               <div className="flex h-full flex-col rounded-4xl bg-white p-6">
@@ -675,6 +675,7 @@ export default function AnalysisPage() {
                 frontImage={imgFront}
                 backImage={imgBack}
                 title="مدل تعاملی بدن"
+                  observations={observations}
               />
             </div>
             <div className="col-span-12 min-w-0 lg:col-span-8">
