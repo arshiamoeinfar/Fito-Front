@@ -11,7 +11,7 @@ import BodyProgressCard from "../../../Components/DashBoardAuth/DashBoardAuthlet
 import { api } from "../../../api/client";
 import { useSession } from "../../../api/session";
 import imgWalk from "../../../assets/imges/walk.png";
-import exerciseImage from "../../../assets/imges/image 13.png";
+import exerciseImage from "../../../assets/imges/exercise-placeholder.png";
 import breakfastIcon from "../../../assets/imges/break.png";
 import lunchIcon from "../../../assets/imges/lunch.png";
 import dinnerIcon from "../../../assets/imges/dinner.png";
@@ -50,7 +50,7 @@ function mediaSrc(path) {
   if (typeof path !== "string") return "";
   const value = path.trim();
   if (value.startsWith("https://") || value.startsWith("http://") || value.startsWith("/")) return value;
-  return "";
+  return `/storage/${value}`;
 }
 
 const WEEKDAYS = ["یکشنبه", "دوشنبه", "سه‌شنبه", "چهارشنبه", "پنجشنبه", "جمعه", "شنبه"];
@@ -167,7 +167,7 @@ export default function DashboardAthlete() {
   const days = workout?.version?.days ?? [];
   const day = days.find((item) => item.weekday === todayWeekday()) ?? days[0] ?? null;
   const exercises = (day?.exercises ?? []).map((item) => {
-    const image = (item.exercise?.media ?? []).map((media) => mediaSrc(media.path)).find(Boolean);
+    const image = (item.exercise?.media ?? []).filter((media) => media.media_type === "image").map((media) => mediaSrc(media.path)).find(Boolean);
     return {
       id: item.id,
       exerciseId: item.exercise_id,

@@ -14,13 +14,21 @@ import TimerOutlinedIcon from "@mui/icons-material/TimerOutlined";
 import Navbar from "../../../Components/shared/Navbar/Navbar";
 import AccountMenu from "../../../Components/DashBoardAuth/HeaderDashBoard/AccountMenu";
 
-import imgMove from "../../../assets/imges/image 13.png";
+import imgPlaceholder from "../../../assets/imges/exercise-placeholder.png";
 import Dumbel from "../../../assets/imges/Dumbbell Large Minimalistic.png";
 import Refresh from "../../../assets/imges/Refresh.svg";
 import ClockCircle from "../../../assets/imges/Clock Circle.svg";
 import Refresh2 from "../../../assets/Icons/Refresh.png";
 
 import { api } from "../../../api/client";
+
+function exerciseImage(exercise) {
+  const media = (exercise?.media || []).find((item) => item.media_type === "image" && item.path);
+  const path = String(media?.path || "").trim();
+  if (!path) return imgPlaceholder;
+  if (path.startsWith("https://") || path.startsWith("http://") || path.startsWith("/")) return path;
+  return `/storage/${path}`;
+}
 
 const SET_LABELS = ["اول", "دوم", "سوم", "چهارم", "پنجم", "ششم"];
 
@@ -304,7 +312,7 @@ export default function StartTrain() {
               rir: item.rir ?? null,
               setType: item.set_type ?? "",
               setDetails: Array.isArray(item.set_details) ? item.set_details : [],
-              image: imgMove,
+              image: exerciseImage(item.exercise),
             }))
           )
         );

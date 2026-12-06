@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Search, PlusCircle, Play } from "lucide-react";
-import imgExercise from "../../../assets/imges/image 13.png"
+import imgExercise from "../../../assets/imges/exercise-placeholder.png"
 import ExerciseDetailsModal from "./ExerciseDetailsModal";
 const muscleGroups = ["همه", "زیر بغل", "سینه", "پشت پا", "جلو پا", "سرشانه", "بازو", "شکم", "باسن", "ساق", "ساعد", "کول", "پشت", "کاردیو", "گردن", "تمام‌بدن", "عمومی"];
 const PAGE_SIZE = 48;

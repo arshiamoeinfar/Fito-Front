@@ -14,7 +14,7 @@ import SelfProgramBanner from "../../../Components/athlete/SelfProgramBanner";
 import { useSession } from "../../../api/session";
 import { showDate } from "../../../lib/jalali";
 import Walk from "../../../assets/imges/walk.png";
-import exerciseImage from "../../../assets/imges/image 13.png";
+import exerciseImage from "../../../assets/imges/exercise-placeholder.png";
 
 const WEEKDAYS = ["شنبه", "یکشنبه", "دوشنبه", "سه‌شنبه", "چهارشنبه", "پنجشنبه", "جمعه"];
 const SHORT_DAYS = ["ش", "ی", "د", "س", "چ", "پ", "ج"];
@@ -60,7 +60,7 @@ function mediaSrc(path) {
   if (typeof path !== "string") return "";
   const value = path.trim();
   if (value.startsWith("https://") || value.startsWith("http://") || value.startsWith("/")) return value;
-  return "";
+  return `/storage/${value}`;
 }
 
 function coverImage(exercise) {

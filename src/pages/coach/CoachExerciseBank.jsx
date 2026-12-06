@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import Navbar from "../../Components/shared/Navbar/Navbar";
 import HeaderDashBoard from "../../Components/DashBoardAuth/HeaderDashBoard/HeaderDashBoard";
 import ExerciseLibrary from "../../Components/CoachDashboard/programs/ExerciseLibrary";
-import imgExercise from "../../assets/imges/image 13.png";
+import imgExercise from "../../assets/imges/exercise-placeholder.png";
 import { api, ApiError } from "../../api/client";
 
 function exerciseImage(exercise) {
