@@ -233,6 +233,24 @@ const ADMIN_NAV_ITEMS = [
     active: HomeIcon1,
     inactive: Home1Img,
   },
+  {
+    to: "/admin/blog",
+    label: "بلاگ",
+    active: CoachProgramsActive,
+    inactive: CoachProgramsInactive,
+  },
+  {
+    to: "/admin/exercises",
+    label: "حرکات",
+    active: DumbelIcon,
+    inactive: TrainingIcon,
+  },
+  {
+    to: "/admin/credits",
+    label: "کردیت",
+    active: AnalyzeIcon,
+    inactive: AnalyzIcon,
+  },
 ];
 
 const ATHLETE_NAV_ITEMS = [

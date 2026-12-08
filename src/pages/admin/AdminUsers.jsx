@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, Navigate } from "react-router-dom";
+import { Navigate } from "react-router-dom";
 import Navbar from "../../Components/shared/Navbar/Navbar";
 import HeaderDashBoard from "../../Components/DashBoardAuth/HeaderDashBoard/HeaderDashBoard";
 import { api, ApiError } from "../../api/client";
@@ -103,11 +103,6 @@ function UserDesk({ selfId }) {
         <div className="min-w-0 py-3">
           <div className="grid grid-cols-12 gap-6">
             <HeaderDashBoard title="حساب کاربران" description="تعلیق فقط وضعیت ورود را می‌بندد و پروفایل را حذف نمی‌کند." />
-            <div className="col-span-12 flex gap-4">
-              <Link to="/admin/plans" className="text-sm text-[#007BFF]">پلن‌ها</Link>
-              <Link to="/admin/settings" className="text-sm text-[#007BFF]">تنظیمات دستیار</Link>
-              <Link to="/admin/homepage" className="text-sm text-[#007BFF]">صفحه اصلی</Link>
-            </div>
             {error ? <p className="col-span-12 rounded-3xl bg-red-50 px-6 py-4 text-sm text-red-700">{error}</p> : null}
             {notice ? <p className="col-span-12 rounded-3xl bg-green-50 px-6 py-4 text-sm text-green-700">{notice}</p> : null}
             {forbidden ? null : (

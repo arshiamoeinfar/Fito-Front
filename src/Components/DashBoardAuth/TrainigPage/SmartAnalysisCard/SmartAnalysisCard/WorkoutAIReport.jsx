@@ -21,7 +21,6 @@ import {
 } from "lucide-react";
 
 import ReportHeader from "./ModalReport/ReportHeader";
-import { reportData } from "./ModalReport/reportData";
 
 const formatNumber = (value) =>
   typeof value === "number" ? value.toLocaleString("fa-IR") : value ?? "—";
@@ -404,11 +403,11 @@ function RecommendationList({ recommendations = [] }) {
   );
 }
 
-export default function WorkoutAIReport({ onClose }) {
+export default function WorkoutAIReport({ onClose, report }) {
   const [copied, setCopied] = useState(false);
   const [activeTab, setActiveTab] = useState("overview");
 
-  const data = reportData;
+  const data = report ?? { athlete: "" };
 
   const stats = data.stats ?? {};
   const exercises = data.exercises ?? [];

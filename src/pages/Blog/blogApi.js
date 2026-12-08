@@ -15,14 +15,8 @@
 // خروجی همیشه شکل blogData است تا صفحه‌ها عوض نشوند.
 
 import { api } from '../../api/client';
-import {
-  categories as localCategories,
-  posts as localPosts,
-  categoryBySlug,
-  getPostBySlug,
-  getPostsByCategorySlug,
-  getRelatedPosts,
-} from './blogData';
+import { showDate } from '../../lib/jalali';
+import { articleHeadings, isRichHtml, sanitizeArticleHtml } from './articleHtml';
 
 // آیکون دسته از روی slug ساخته می‌شود؛ API آیکون برنمی‌گرداند.
 export const CATEGORY_ICONS_BY_SLUG = {
@@ -114,9 +108,12 @@ export function normalizePost(raw) {
   const seo = raw.seo || {};
   const openGraph = seo.open_graph || {};
   const twitter = seo.twitter || {};
-  const sections = Array.isArray(raw.sections) && raw.sections.length > 0
-    ? raw.sections
-    : sectionsFromBody(raw.body);
+  const htmlBody = isRichHtml(raw.body) ? sanitizeArticleHtml(raw.body) : '';
+  const sections = htmlBody
+    ? articleHeadings(htmlBody)
+    : Array.isArray(raw.sections) && raw.sections.length > 0
+      ? raw.sections
+      : sectionsFromBody(raw.body);
   // تگ‌ها در API فقط در seo.keywords و seo.article.tags هستند؛
   // نه در related_keywords سطح بالا و نه در فیلد tags.
   const tags = [
@@ -141,7 +138,8 @@ export function normalizePost(raw) {
     category: categoryName,
     category_slug: categorySlug,
     author_name: raw.author_name ?? 'تیم فیتو',
-    published_at: raw.published_at ?? raw.created_at ?? '',
+    published_at: displayDate(raw.published_at ?? raw.created_at ?? ''),
+    published_at_iso: raw.published_at ?? raw.seo?.article?.published_time ?? '',
     // reading_minutes فقط در post کامل برمی‌گردد؛ در card نیست.
     // هیچ عدد ساختگی نمی‌گذاریم تا کارت‌ها «۵ دقیقه» دروغین نشان ندهند.
     reading_minutes: raw.reading_minutes ?? null,
@@ -157,6 +155,7 @@ export function normalizePost(raw) {
     canonical_url: raw.canonical_url ?? seo.canonical ?? (raw.slug ? `/blog/${raw.slug}` : ''),
     robots: raw.robots ?? seo.robots ?? 'index,follow',
     schema_type: raw.schema_type ?? seo.schema?.[0]?.['@type'] ?? 'BlogPosting',
+    seo,
     og_title: raw.og_title ?? openGraph.title ?? '',
     og_description: raw.og_description ?? openGraph.description ?? '',
     og_image_url: raw.og_image_url ?? openGraph.image ?? '',
@@ -168,39 +167,26 @@ export function normalizePost(raw) {
       : related.map((r) => r.id),
     related,
     body: typeof raw.body === 'string' ? raw.body : '',
+    html_body: htmlBody,
     sections,
   };
 }
 
-function withCategorySlug(post) {
-  if (post.category_slug) return post;
-  const local = localPosts.find((p) => p.id === post.id || p.slug === post.slug);
-  return { ...post, category_slug: local?.category_slug || '' };
+function displayDate(value) {
+  const text = String(value ?? '').trim();
+  if (!/^\d{4}-\d{2}-\d{2}/.test(text)) return text;
+  return showDate(text.slice(0, 10));
 }
 
 export async function fetchCategories() {
-  try {
-    const payload = await api('/api/v1/blog/categories');
-    const list = asArray(payload, 'categories').map(normalizeCategory).filter(Boolean);
-    if (list.length > 0) return list;
-    return localCategories;
-  } catch {
-    return localCategories;
-  }
+  const payload = await api('/api/v1/blog/categories');
+  return asArray(payload, 'categories').map(normalizeCategory).filter(Boolean);
 }
 
 export async function fetchPosts({ categorySlug = '', search = '' } = {}) {
-  try {
-    // سرور پارامتر category/search را نمی‌خواند و همیشه همه مقاله‌های
-    // published را برمی‌گرداند؛ فیلتر را سمت فرانت انجام می‌دهیم.
-    const payload = await api('/api/v1/blog/posts');
-    const list = asArray(payload, 'posts').map(normalizePost).filter(Boolean).map(withCategorySlug);
-    if (list.length > 0) return filterList(list, { categorySlug, search });
-    // اگر API خالی برگرداند، نمونه محلی را نشان بده تا صفحه خالی نماند.
-    return filterLocal({ categorySlug, search });
-  } catch {
-    return filterLocal({ categorySlug, search });
-  }
+  const payload = await api('/api/v1/blog/posts');
+  const list = asArray(payload, 'posts').map(normalizePost).filter(Boolean);
+  return filterList(list, { categorySlug, search });
 }
 
 function filterList(list, { categorySlug = '', search = '' } = {}) {
@@ -218,34 +204,9 @@ function filterList(list, { categorySlug = '', search = '' } = {}) {
   return out;
 }
 
-function filterLocal({ categorySlug = '', search = '' } = {}) {
-  let list = [...localPosts];
-  if (categorySlug) list = list.filter((p) => p.category_slug === categorySlug);
-  if (search.trim()) {
-    const q = search.trim();
-    list = list.filter(
-      (p) =>
-        p.title.includes(q) ||
-        p.excerpt.includes(q) ||
-        (p.tags || []).some((t) => t.includes(q)),
-    );
-  }
-  return list;
-}
-
 export async function fetchPostsByCategory(categorySlug) {
-  try {
-    // اندپوینت واقعی دسته: GET /api/v1/blog/categories/{slug}
-    // -> { category: {name, slug, seo_title, meta_description}, posts: [card] }
-    // قبلاً اشتباه به /api/v1/blog/posts?category=... می‌زد که سرور نادیده می‌گیرد
-    // و همه مقاله‌ها را برمی‌گرداند.
-    const payload = await api(`/api/v1/blog/categories/${encodeURIComponent(categorySlug)}`);
-    const list = asArray(payload, 'posts').map(normalizePost).filter(Boolean).map(withCategorySlug);
-    if (list.length > 0) return list;
-    return getPostsByCategorySlug(categorySlug);
-  } catch {
-    return getPostsByCategorySlug(categorySlug);
-  }
+  const payload = await api(`/api/v1/blog/categories/${encodeURIComponent(categorySlug)}`);
+  return asArray(payload, 'posts').map(normalizePost).filter(Boolean);
 }
 
 export async function fetchPostBySlug(slug) {
@@ -253,15 +214,9 @@ export async function fetchPostBySlug(slug) {
     const payload = await api(`/api/v1/blog/posts/${encodeURIComponent(slug)}`);
     const raw = asObject(payload, 'post');
     const post = normalizePost(raw);
-    if (post && post.slug) return withCategorySlug(post);
-    return getPostBySlug(slug);
-  } catch {
-    return getPostBySlug(slug);
+    return post?.slug ? post : null;
+  } catch (error) {
+    if (error?.status === 404) return null;
+    throw error;
   }
 }
-
-export function getRelatedPostsLocal(post, limit = 3) {
-  return getRelatedPosts(post, limit);
-}
-
-export { categoryBySlug };

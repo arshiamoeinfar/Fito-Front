@@ -59,7 +59,7 @@ export default function ReportHeader({
         <div className="flex items-center gap-3">
 
           <div className="flex h-11 w-11 items-center justify-center rounded-full bg-white text-sm font-bold text-[#007BFF]">
-            {athlete.charAt(0)}
+            {String(athlete || "و").charAt(0)}
           </div>
 
           <div>

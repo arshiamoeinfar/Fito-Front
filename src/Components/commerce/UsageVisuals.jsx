@@ -52,6 +52,7 @@ export function KindBars({ rows = [] }) {
     kind: row.kind,
     label: kindLabel(row.kind),
     credits: Number(row.credits) || 0,
+    calls: Number(row.calls) || 0,
     color: kindColor(row.kind),
   }));
   const peak = Math.max(1, ...prepared.map((row) => row.credits));
@@ -66,7 +67,7 @@ export function KindBars({ rows = [] }) {
         <li key={row.kind}>
           <div className="mb-1 flex items-center justify-between text-xs text-[#4B5563]">
             <span>{row.label}</span>
-            <span>{row.credits.toLocaleString("fa-IR")} کردیت</span>
+            <span>{row.credits.toLocaleString("fa-IR")} کردیت{row.calls ? ` · ${row.calls.toLocaleString("fa-IR")} بار` : ""}</span>
           </div>
           <div className="h-2.5 overflow-hidden rounded-full bg-[#EEF3FA]">
             <div
@@ -92,7 +93,7 @@ export function TokenSplit({ prompt = 0, completion = 0 }) {
     ];
 
   return (
-    <div className="flex items-center gap-4">
+    <div className="flex min-w-0 flex-col items-start gap-4 sm:flex-row sm:items-center">
       <div className="h-28 w-28 shrink-0">
         <ResponsiveContainer width="100%" height="100%">
           <PieChart>

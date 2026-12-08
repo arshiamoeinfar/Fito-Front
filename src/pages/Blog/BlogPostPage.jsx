@@ -37,8 +37,9 @@ import {
 } from 'lucide-react';
 import BlogCard from './BlogCard';
 import BlogNavbar from './BlogNavbar';
+import { applyArticleSeo, clearBlogSeo } from './applyBlogSeo';
 import { fetchPostBySlug, fetchPosts } from './blogApi';
-import { categoryById, categoryBySlug, getRelatedPosts, relatedPrograms, sampleComments } from './blogData';
+import { relatedPrograms, sampleComments } from './blogData';
 
 function MetaChip({ icon: Icon, children }) {
   return (
@@ -124,28 +125,34 @@ export default function BlogPostPage() {
         if (!found) {
           setNotFound(true);
           setPost(null);
+          clearBlogSeo();
+          document.title = 'مقاله پیدا نشد | فیتو';
           return;
         }
         setPost(found);
-        document.title = `${found.seo_title || found.title} | فیتو`;
+        applyArticleSeo(found);
         // related کامل از خود API می‌آید (post.related)؛ اگر نبود، از idها
         // در لیست همه مقاله‌ها پیداشان می‌کنیم، و اگر آن هم نبود، نمونه محلی.
-        const rel = [...(found.related || []), ...getRelatedPosts(found, 3)];
-        const relIds = new Set(rel.map((p) => p.id));
         const fromApi = (all || []).filter((p) => (found.related_post_ids || []).includes(p.id));
-        const merged = [...fromApi, ...rel].filter(
-          (p, i, arr) => arr.findIndex((x) => x.id === p.id) === i,
+        const merged = [...(found.related || []), ...fromApi].filter(
+          (p, i, arr) => p.id !== found.id && arr.findIndex((x) => x.id === p.id) === i,
         );
-        const finalRelated = merged.length > 0 ? merged.slice(0, 3) : rel;
+        const finalRelated = merged.slice(0, 3);
         setRelated(finalRelated);
         const relatedIds = new Set(finalRelated.map((p) => p.id));
         setSuggested((all || []).filter((p) => p.id !== found.id && !relatedIds.has(p.id)).slice(0, 3));
+      })
+      .catch(() => {
+        if (!alive) return;
+        setNotFound(true);
+        setPost(null);
       })
       .finally(() => {
         if (alive) setLoading(false);
       });
     return () => {
       alive = false;
+      clearBlogSeo();
     };
   }, [slug]);
 
@@ -163,7 +170,8 @@ export default function BlogPostPage() {
 
   const category = useMemo(() => {
     if (!post) return null;
-    return categoryBySlug(post.category_slug) || categoryById(post.blog_category_id) || null;
+    if (!post.category && !post.category_slug) return null;
+    return { name: post.category || post.category_slug, slug: post.category_slug, description: '' };
   }, [post]);
 
   const sections = post?.sections || [];
@@ -257,16 +265,24 @@ export default function BlogPostPage() {
 
       <main className="mx-auto max-w-6xl px-4 pb-16 pt-6">
         {/* مسیر: همه مقالات / دسته */}
-        <nav className="mb-5 flex flex-wrap items-center gap-2 text-sm text-muted" aria-label="مسیر">
-          <Link to="/blog" className="font-semibold transition hover:text-primary">
-            همه مقالات
-          </Link>
-          <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-          {category ? (
-            <Link to={`/blog/category/${category.slug}`} className="font-semibold text-primary">
-              {category.name}
-            </Link>
-          ) : null}
+        <nav className="mb-5" aria-label="مسیر">
+          <ol className="flex flex-wrap items-center gap-2 text-sm text-muted">
+            <li><Link to="/" className="font-semibold transition hover:text-primary">خانه</Link></li>
+            <li aria-hidden="true"><ChevronLeft className="h-4 w-4" /></li>
+            <li><Link to="/blog" className="font-semibold transition hover:text-primary">بلاگ</Link></li>
+            {category ? (
+              <>
+                <li aria-hidden="true"><ChevronLeft className="h-4 w-4" /></li>
+                <li>
+                  <Link to={`/blog/category/${category.slug}`} className="font-semibold text-primary">
+                    {category.name}
+                  </Link>
+                </li>
+              </>
+            ) : null}
+            <li aria-hidden="true"><ChevronLeft className="h-4 w-4" /></li>
+            <li aria-current="page" className="font-semibold text-foreground">{post.title}</li>
+          </ol>
         </nav>
 
         <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_320px] lg:gap-10">
@@ -293,6 +309,7 @@ export default function BlogPostPage() {
             ) : null}
 
             {/* تیتر + متا */}
+            <article>
             <header className="mt-7">
               <h1 className="text-3xl font-black leading-[1.4] md:text-[2.5rem] md:leading-[1.35]">
                 {post.title}
@@ -306,7 +323,9 @@ export default function BlogPostPage() {
                 </span>
                 <span className="hidden h-4 w-px bg-border sm:block" aria-hidden="true" />
                 {post.published_at ? (
-                  <MetaChip icon={Calendar}>{post.published_at}</MetaChip>
+                  <MetaChip icon={Calendar}>
+                    <time dateTime={post.published_at_iso || undefined}>{post.published_at}</time>
+                  </MetaChip>
                 ) : null}
                 {post.reading_minutes ? (
                   <MetaChip icon={Clock}>{post.reading_minutes} دقیقه مطالعه</MetaChip>
@@ -353,8 +372,10 @@ export default function BlogPostPage() {
             ) : null}
 
             {/* متن مقاله */}
-            <article className="mt-8">
-              {sections.map((s, index) => (
+            <div className="mt-8">
+              {post.html_body ? (
+                <div className="fito-article" dangerouslySetInnerHTML={{ __html: post.html_body }} />
+              ) : sections.map((s, index) => (
                 <section key={s.id} id={s.id} className="scroll-mt-28">
                   {s.heading && index > 0 ? (
                     <h2 className="mb-5 mt-12 flex items-center gap-3 text-2xl font-black leading-10">
@@ -422,6 +443,7 @@ export default function BlogPostPage() {
                   ) : null}
                 </section>
               ))}
+            </div>
             </article>
 
             {/* نویسنده */}

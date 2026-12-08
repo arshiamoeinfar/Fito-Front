@@ -166,6 +166,141 @@ function restSuggestion(exercises) {
   return rest ? `${rest} ثانیه استراحت بین ست‌ها` : "هر ست را تا پایان دامنه تکرار ادامه بده";
 }
 
+function primaryMuscle(exercise) {
+  const muscles = exercise?.muscles ?? [];
+  const primary = muscles.find((item) => item.involvement === "primary") || muscles[0];
+  return primary?.name_fa || "";
+}
+
+function sessionMinutes(session) {
+  if (!session?.started_at || !session?.completed_at) return 0;
+  const minutes = Math.round((new Date(session.completed_at).getTime() - new Date(session.started_at).getTime()) / 60000);
+  return Number.isFinite(minutes) && minutes > 0 ? minutes : 0;
+}
+
+function buildWorkoutReport({ name, sessions, days, tracks, records, todayExercises }) {
+  const logged = (sessions ?? []).filter((session) => (session.sets ?? []).some((set) => set.is_completed !== false));
+  const ordered = [...logged].sort((left, right) => String(left.performed_on).localeCompare(String(right.performed_on)) || left.id - right.id);
+  const planned = (days ?? []).filter((day) => (day.exercises ?? []).length > 0).length;
+  const completed = ordered.length;
+  const adherence = planned > 0 ? Math.min(100, Math.round((completed / planned) * 100)) : (completed > 0 ? 100 : null);
+  const firstDate = ordered[0]?.performed_on;
+  const lastDate = ordered.at(-1)?.performed_on;
+  const period = firstDate
+    ? (firstDate === lastDate ? showDate(firstDate) : `${showDate(firstDate)} تا ${showDate(lastDate)}`)
+    : "هنوز جلسه‌ای ثبت نشده";
+  const musclesOf = new Map();
+  (days ?? []).forEach((day) => {
+    (day.exercises ?? []).forEach((item) => {
+      const id = finiteNumber(item?.exercise?.id);
+      const muscle = primaryMuscle(item?.exercise);
+      if (id != null && muscle) musclesOf.set(id, muscle);
+    });
+  });
+  const setCounts = new Map();
+  const repMax = new Map();
+  ordered.forEach((session) => {
+    (session.sets ?? []).forEach((set) => {
+      if (set.is_completed === false) return;
+      const id = finiteNumber(set.exercise_id);
+      if (id == null) return;
+      setCounts.set(id, (setCounts.get(id) ?? 0) + 1);
+      const reps = finiteNumber(set.reps);
+      if (reps != null) repMax.set(id, Math.max(repMax.get(id) ?? 0, reps));
+    });
+  });
+  const exerciseRows = (tracks ?? []).map((track) => {
+    const first = track.points[0]?.value;
+    const last = track.points.at(-1)?.value;
+    const progress = track.points.length > 1 ? percentChange(first, last) : null;
+    return {
+      name: track.name,
+      muscle: musclesOf.get(track.id) || "",
+      sets: setCounts.get(track.id) ?? track.points.length,
+      reps: repMax.get(track.id) || null,
+      weight: track.unit === "weight" && last != null ? last : null,
+      progress,
+      description: track.points.length > 1
+        ? `${formatMeasure(first, track.unit)} به ${formatMeasure(last, track.unit)}`
+        : "فقط یک جلسه ثبت شده است.",
+    };
+  });
+  const progressValues = exerciseRows.map((item) => item.progress).filter((value) => typeof value === "number");
+  const average = progressValues.length
+    ? Math.round(progressValues.reduce((sum, value) => sum + value, 0) / progressValues.length)
+    : null;
+  const ranked = exerciseRows.filter((item) => item.progress != null).sort((left, right) => right.progress - left.progress);
+  const best = ranked[0];
+  const weak = ranked.at(-1);
+  const duration = ordered.reduce((sum, session) => sum + sessionMinutes(session), 0);
+  const startMs = firstDate ? new Date(`${firstDate}T00:00:00`).getTime() : null;
+  const endMs = lastDate ? new Date(`${lastDate}T23:59:59`).getTime() : null;
+  const recordCount = (records ?? []).filter((row) => {
+    const at = row.recorded_at ? new Date(row.recorded_at).getTime() : 0;
+    return startMs != null && endMs != null && at >= startMs && at <= endMs;
+  }).length;
+  const score = completed === 0
+    ? null
+    : Math.max(0, Math.min(100, Math.round(((adherence ?? 0) * 0.7) + ((50 + (average ?? 0)) * 0.3))));
+  const strengths = [];
+  if (best && best.progress > 0) strengths.push(`حرکت ${best.name} از اولین ثبت ${best.progress}٪ جلو رفته است. ${best.description}`);
+  if (completed > 0) strengths.push(`${completed} جلسه تمرین ثبت شده است.`);
+  if (recordCount > 0) strengths.push(`${recordCount} رکورد در همین بازه ثبت شده است.`);
+  if (strengths.length === 0) strengths.push("هنوز رشد عددی ثبت نشده است.");
+  const weaknesses = [];
+  if (completed === 0) weaknesses.push("جلسه‌ای ثبت نشده تا پیشرفت سنجیده شود.");
+  else if (!best) weaknesses.push("برای حرکت‌ها فقط یک جلسه وجود دارد و رشد هنوز معلوم نیست.");
+  else if (weak && weak !== best && weak.progress <= 0) weaknesses.push(`حرکت ${weak.name} رشد نداشته است. ${weak.description}`);
+  if (planned > completed) weaknesses.push(`${planned - completed} روز تمرین برنامه هنوز بدون جلسه مانده است.`);
+  const recommendations = [restSuggestion(todayExercises ?? [])];
+  if (weak && weak.progress != null && weak.progress <= 0) recommendations.push(`جلسه بعدی ${weak.name} را ثبت کن تا مشخص شود وزنه باید بماند یا کم شود.`);
+  if (planned > completed) recommendations.push("روزهای باقی‌مانده همین برنامه را ثبت کن.");
+  if (recommendations.length === 1 && best?.progress > 0) recommendations.push(`وزن ${best.name} را فقط وقتی تکرارها کامل شد کمی بالا ببر.`);
+  const summary = completed === 0
+    ? "هنوز جلسه‌ای ثبت نشده. بعد از ثبت تمرین، همین گزارش از ست‌ها و وزنه‌های واقعی ساخته می‌شود."
+    : best?.progress > 0
+      ? `در این بازه ${completed} جلسه ثبت شده است. بیشترین رشد مربوط به ${best.name} است${weak && weak !== best ? ` و ${weak.name} رشد کمتری داشته است` : ""}.`
+      : `در این بازه ${completed} جلسه ثبت شده است، ولی هنوز اختلاف روشنی بین اولین و آخرین عدد حرکت‌ها دیده نمی‌شود.`;
+  const muscleCounts = new Map();
+  exerciseRows.forEach((item) => {
+    if (!item.muscle) return;
+    muscleCounts.set(item.muscle, (muscleCounts.get(item.muscle) ?? 0) + (Number(item.sets) || 0));
+  });
+  const muscleTotal = [...muscleCounts.values()].reduce((sum, value) => sum + value, 0);
+  const muscles = [...muscleCounts.entries()]
+    .map(([muscleName, sets]) => ({
+      name: muscleName,
+      sets,
+      percentage: muscleTotal ? Math.round((sets / muscleTotal) * 100) : 0,
+    }))
+    .sort((left, right) => right.percentage - left.percentage)
+    .map((item, index, list) => ({
+      name: item.name,
+      percentage: item.percentage,
+      status: index === 0 && item.percentage >= 20 ? "strong" : index === list.length - 1 && list.length > 1 && item.percentage < 15 ? "weak" : "steady",
+      description: `${item.sets} ست ثبت‌شده`,
+    }));
+
+  return {
+    athlete: name || "ورزشکار",
+    period,
+    score,
+    summary,
+    stats: {
+      completed,
+      planned: planned || completed,
+      adherence,
+      duration: duration || null,
+      records: recordCount,
+    },
+    exercises: exerciseRows,
+    muscles,
+    strengths,
+    weaknesses: weaknesses.length ? weaknesses : ["مورد مشخصی برای اصلاح از روی عددها دیده نشد."],
+    recommendations,
+  };
+}
+
 function finiteNumber(value) {
   if (value == null || value === "") return null;
   const number = Number(value);
@@ -598,6 +733,17 @@ export default function TrainingPage() {
       ],
     };
   }, [exercises, progressItems]);
+  const report = useMemo(
+    () => buildWorkoutReport({
+      name,
+      sessions,
+      days,
+      tracks,
+      records,
+      todayExercises: exercises,
+    }),
+    [name, sessions, days, tracks, records, exercises],
+  );
   return (
     <div className="flex min-h-screen justify-center bg-[#F5F7FB]">
       <div className="grid w-full max-w-[1600px] grid-cols-1 gap-4 bg-[#F5F7FB] px-4 py-4 sm:px-6 lg:grid-cols-[90px_minmax(0,1fr)] lg:gap-6 lg:px-8 lg:py-6">
@@ -665,7 +811,7 @@ export default function TrainingPage() {
             </div>
             <div className="col-span-12 lg:col-span-5">
               <div className="mb-4 lg:mb-5">
-                <SmartAnalysisCard description={analysis.description} stats={analysis.stats} reportTo="/AnalysisPage" />
+                <SmartAnalysisCard description={analysis.description} stats={analysis.stats} report={report} />
               </div>
               <div className="mb-4 lg:mb-5">
                 <WorkoutProgramCard

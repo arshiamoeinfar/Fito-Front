@@ -286,12 +286,12 @@ export default function ExerciseLibrary({
           </button>
         </div>
       )}
-      <p className="mt-6 text-center text-xs text-slate-400">
+      {/* <p className="mt-6 text-center text-xs text-slate-400">
         Exercise data by{" "}
         <a href="https://repdb.co" rel="nofollow" className="underline">
           RepDB
         </a>
-      </p>
+      </p> */}
       {shown < filteredExercises.length && (
         <button
           type="button"

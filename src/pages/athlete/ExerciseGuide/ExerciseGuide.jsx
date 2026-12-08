@@ -8,7 +8,7 @@ function mediaSrc(path) {
   if (typeof path !== "string") return "";
   const value = path.trim();
   if (value.startsWith("https://") || value.startsWith("http://") || value.startsWith("/")) return value;
-  return "";
+  return `/storage/${value.replace(/^\/+/, "")}`;
 }
 
 function placementsFor(assignments, exerciseId) {

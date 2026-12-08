@@ -10,7 +10,6 @@
 
 import { Link } from 'react-router-dom';
 import { ArrowLeft, Calendar, Clock, Star } from 'lucide-react';
-import { categoryById, categoryBySlug } from './blogData';
 
 function PostMeta({ post }) {
   return (
@@ -40,8 +39,9 @@ function PostMeta({ post }) {
 
 export default function BlogCard({ post, row = false, wide = false }) {
   if (!post) return null;
-  const category =
-    categoryBySlug(post.category_slug) || categoryById(post.blog_category_id) || null;
+  const category = post.category_slug
+    ? { name: post.category || post.category_slug, slug: post.category_slug }
+    : null;
 
   const cover = post.cover_url ? (
     <img

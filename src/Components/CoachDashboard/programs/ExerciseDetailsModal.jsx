@@ -265,6 +265,14 @@ export default function ExerciseDetailsModal({
                 alt={exercise.name}
                 className="aspect-video w-full object-cover"
               />
+              {exercise.video ? (
+                <video
+                  src={exercise.video}
+                  controls
+                  playsInline
+                  className="aspect-video w-full bg-black"
+                />
+              ) : null}
             </div>
 
             <div className="grid grid-cols-3 gap-3">

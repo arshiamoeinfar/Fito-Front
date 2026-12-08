@@ -1,9 +1,11 @@
 
 import { useEffect, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import Navbar from "../../Components/shared/Navbar/Navbar";
 import HeaderDashBoard from "../../Components/DashBoardAuth/HeaderDashBoard/HeaderDashBoard";
 import CreditUsage from "../../Components/commerce/CreditUsage";
 import { api, ApiError } from "../../api/client";
+import { settleAttempt } from "../../api/payment";
 
 /* ───────────────────────── داده‌ها ───────────────────────── */
 
@@ -145,6 +147,7 @@ function Spinner({ className = "h-4 w-4" }) {
 /* ───────────────────────── صفحه ───────────────────────── */
 
 export default function CoachPlans() {
+  const [searchParams] = useSearchParams();
   const [navKey, setNavKey] = useState(0);
   const [access, setAccess] = useState(null);
   const [ready, setReady] = useState(false);
@@ -157,12 +160,28 @@ export default function CoachPlans() {
   const [saved, setSaved] = useState(false);
   const [requestedId, setRequestedId] = useState(null);
   const [catalog, setCatalog] = useState([]);
+  const [paySandbox, setPaySandbox] = useState(true);
+  const [payGateways, setPayGateways] = useState([]);
+  const [chosenGateway, setChosenGateway] = useState("");
 
   const statusRef = useRef(null);
   const checkoutRef = useRef(null);
   const amountRef = useRef(null);
 
   const pending = busy !== null;
+
+  useEffect(() => {
+    const payment = searchParams.get("payment");
+    if (payment === "paid") setSaved(true);
+    if (payment === "failed") setError("پرداخت انجام نشد.");
+  }, [searchParams]);
+
+  useEffect(() => {
+    api("/api/v1/payments/gateways").then((body) => {
+      setPaySandbox(Boolean(body?.sandbox));
+      setPayGateways(body?.gateways ?? []);
+    }, () => {});
+  }, []);
 
   function rememberAccess(body) {
     setAccess(body);
@@ -320,19 +339,14 @@ export default function CoachPlans() {
           method: "POST",
           body: {
             idempotency_key: `pay-${Date.now()}`,
+            ...(chosenGateway ? { gateway: chosenGateway } : {}),
           },
         }));
 
       setAttempt(started);
 
-      await api("/api/v1/payments/test/callback", {
-        method: "POST",
-        body: {
-          attempt_id: started.id,
-          amount_irr: Number(amount),
-          gateway_reference: `test-${Date.now()}`,
-        },
-      });
+      const settled = await settleAttempt(started, Number(amount));
+      if (!settled) return;
 
       setOrder(null);
       setAttempt(null);
@@ -955,6 +969,18 @@ export default function CoachPlans() {
                       )}
                     </div>
 
+                    {!paySandbox && payGateways.length > 1 ? (
+                      <label className="mt-4 block text-sm text-[#526070]">
+                        درگاه پرداخت
+                        <select value={chosenGateway} onChange={(event) => setChosenGateway(event.target.value)} className="mt-2 w-full rounded-2xl border border-[#E6EAF0] bg-white px-4 py-3 text-sm" required>
+                          <option value="">انتخاب کن</option>
+                          {payGateways.map((item) => (
+                            <option key={item.code} value={item.code}>{item.label}</option>
+                          ))}
+                        </select>
+                      </label>
+                    ) : null}
+
                     <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:justify-start lg:mt-auto">
                       <button
                         type="button"
@@ -967,7 +993,7 @@ export default function CoachPlans() {
 
                       <button
                         type="submit"
-                        disabled={pending || !amount}
+                        disabled={pending || !amount || (!paySandbox && payGateways.length > 1 && !chosenGateway)}
                         aria-busy={busy === "pay"}
                         className="inline-flex w-full flex-1 items-center justify-center gap-2 rounded-2xl bg-[#007BFF] px-6 py-3.5 text-sm font-semibold text-white transition hover:bg-blue-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#007BFF] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
                       >
@@ -977,7 +1003,7 @@ export default function CoachPlans() {
                             در حال ثبت پرداخت
                           </>
                         ) : (
-                          "ثبت پرداخت آزمایشی"
+                          paySandbox ? "ثبت پرداخت آزمایشی" : "پرداخت"
                         )}
                       </button>
                     </div>

@@ -35,6 +35,7 @@ import {
   X,
 } from 'lucide-react';
 import BlogCard from './BlogCard';
+import { applyListingSeo, clearBlogSeo } from './applyBlogSeo';
 import { fetchCategories, fetchPosts } from './blogApi';
 import { relatedPrograms } from './blogData';
 import BlogNavbar from './BlogNavbar';
@@ -99,7 +100,16 @@ export default function BlogListPage() {
   const [subscribed, setSubscribed] = useState(false);
 
   useEffect(() => {
-    document.title = 'مقالات | فیتو';
+    applyListingSeo({
+      title: 'مقالات فیتو',
+      description: 'آموزش تمرین، تغذیه، ریکاوری و سلامت؛ ساده، کاربردی و متناسب با برنامه تمرینی و غذایی تو در فیتو.',
+      path: '/blog',
+      type: 'Blog',
+    });
+    return () => clearBlogSeo();
+  }, []);
+
+  useEffect(() => {
     let alive = true;
     setLoading(true);
     Promise.all([fetchCategories(), fetchPosts({ search: '' })])
@@ -107,6 +117,11 @@ export default function BlogListPage() {
         if (!alive) return;
         setCategories(cats);
         setPosts(list);
+      })
+      .catch(() => {
+        if (!alive) return;
+        setCategories([]);
+        setPosts([]);
       })
       .finally(() => {
         if (alive) setLoading(false);
@@ -212,15 +227,21 @@ export default function BlogListPage() {
             <span className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-surface-secondary text-primary">
               <SearchX className="h-7 w-7" aria-hidden="true" />
             </span>
-            <p className="mt-4 text-lg font-bold">مقاله‌ای پیدا نشد</p>
-            <p className="mt-2 text-sm leading-7 text-muted">عبارت دیگری جستجو کن یا به همه مقالات برگرد.</p>
-            <button
-              type="button"
-              onClick={() => setSearch('')}
-              className="mt-5 rounded-full bg-primary px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-primary/90"
-            >
-              پاک کردن جستجو
-            </button>
+            <p className="mt-4 text-lg font-bold">{search.trim() ? 'مقاله‌ای پیدا نشد' : 'هنوز مقاله‌ای منتشر نشده'}</p>
+            <p className="mt-2 text-sm leading-7 text-muted">
+              {search.trim()
+                ? 'عبارت دیگری جستجو کن یا به همه مقالات برگرد.'
+                : 'مقاله‌های منتشرشده در مدیریت بلاگ اینجا نشان داده می‌شوند.'}
+            </p>
+            {search.trim() ? (
+              <button
+                type="button"
+                onClick={() => setSearch('')}
+                className="mt-5 rounded-full bg-primary px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-primary/90"
+              >
+                پاک کردن جستجو
+              </button>
+            ) : null}
           </div>
         ) : (
           <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">

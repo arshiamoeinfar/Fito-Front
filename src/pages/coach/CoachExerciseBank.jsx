@@ -6,10 +6,22 @@ import ExerciseLibrary from "../../Components/CoachDashboard/programs/ExerciseLi
 import imgExercise from "../../assets/imges/exercise-placeholder.png";
 import { api, ApiError } from "../../api/client";
 
+function mediaUrl(path) {
+  if (!path) return null;
+  if (/^https?:\/\//i.test(path)) return path;
+  return `/storage/${String(path).replace(/^\/+/, "")}`;
+}
+
 function exerciseImage(exercise) {
   const media = (exercise.media || []).find((item) => item.media_type === "image" && item.path);
 
-  return media ? `/storage/${media.path}` : imgExercise;
+  return media ? mediaUrl(media.path) : imgExercise;
+}
+
+function exerciseVideo(exercise) {
+  const media = (exercise.media || []).find((item) => item.media_type === "video" && item.path);
+
+  return media ? mediaUrl(media.path) : null;
 }
 
 function toCard(exercise) {
@@ -35,6 +47,7 @@ function toCard(exercise) {
     description: exercise.goal || steps[0] || "",
     instructions: steps,
     image: exerciseImage(exercise),
+    video: exerciseVideo(exercise),
   };
 }
 

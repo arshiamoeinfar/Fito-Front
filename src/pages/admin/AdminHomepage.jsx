@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, Navigate } from "react-router-dom";
+import { Navigate } from "react-router-dom";
 import Navbar from "../../Components/shared/Navbar/Navbar";
 import HeaderDashBoard from "../../Components/DashBoardAuth/HeaderDashBoard/HeaderDashBoard";
 import { api, ApiError } from "../../api/client";
@@ -230,12 +230,7 @@ function HomepageDesk() {
         <div className="min-w-0 py-3">
           <div className="grid grid-cols-12 gap-6" dir="rtl">
             <HeaderDashBoard title="صفحه اصلی" description="بخش بسازید، جابه‌جا کنید یا مخفی کنید. تا وقتی خودتان تغییر ندهید، صفحه عمومی همان شکل فعلی را دارد." />
-            <div className="col-span-12 flex flex-wrap gap-4 text-sm text-[#007BFF]">
-              <Link to="/admin/plans">پلن‌ها</Link>
-              <Link to="/admin/users">کاربران</Link>
-              <Link to="/admin/settings">تنظیمات دستیار</Link>
-              <a href="/" target="_blank" rel="noreferrer">دیدن صفحه</a>
-            </div>
+            <a href="/" target="_blank" rel="noreferrer" className="col-span-12 w-fit rounded-full border border-[#D7E6F8] bg-white px-4 py-2 text-sm text-[#007BFF]">دیدن صفحه عمومی</a>
             {error ? <p className="col-span-12 rounded-3xl bg-red-50 px-6 py-4 text-sm text-red-700">{error}</p> : null}
             {notice ? <p className="col-span-12 rounded-3xl bg-green-50 px-6 py-4 text-sm text-green-700">{notice}</p> : null}
             {forbidden ? null : (

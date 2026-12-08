@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, Navigate } from "react-router-dom";
+import { Navigate } from "react-router-dom";
 import Navbar from "../../Components/shared/Navbar/Navbar";
 import HeaderDashBoard from "../../Components/DashBoardAuth/HeaderDashBoard/HeaderDashBoard";
 import { api, ApiError } from "../../api/client";
@@ -211,13 +211,6 @@ function AdminDesk() {
         <div className="py-3">
           <div className="grid grid-cols-12 gap-6">
             <HeaderDashBoard title="مدیریت پلن" description="ساخت پلن و پرداخت دستی. مبلغ‌ها به ریال است." />
-            <div className="col-span-12 flex gap-4" dir="rtl">
-              <Link to="/admin/users" className="text-sm text-[#007BFF]">حساب کاربران</Link>
-              <Link to="/admin/settings" className="text-sm text-[#007BFF]">تنظیمات دستیار</Link>
-              <Link to="/admin/homepage" className="text-sm text-[#007BFF]">صفحه اصلی</Link>
-              <Link to="/admin/credits" className="text-sm text-[#007BFF]">کردیت و مصرف</Link>
-              <Link to="/admin/blog" className="text-sm text-[#007BFF]">بلاگ</Link>
-            </div>
 
             {error && (
               <p className="col-span-12 rounded-3xl bg-red-50 px-6 py-4 text-right text-sm text-red-700" dir="rtl">

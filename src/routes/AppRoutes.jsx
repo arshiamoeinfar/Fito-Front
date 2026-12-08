@@ -27,6 +27,7 @@ import AdminBlog from "../pages/admin/AdminBlog";
 import AdminUsers from "../pages/admin/AdminUsers";
 import AdminSettings from "../pages/admin/AdminSettings";
 import AdminHomepage from "../pages/admin/AdminHomepage";
+import AdminExercises from "../pages/admin/AdminExercises";
 import Invitations from "../pages/athlete/Invitations";
 import AthleteFeedback from "../pages/athlete/AthleteFeedback";
 import AthletePlan from "../pages/athlete/AthletePlan";
@@ -82,6 +83,7 @@ export default function AppRoutes() {
       <Route path="/admin/users" element={<AdminUsers />} />
       <Route path="/admin/settings" element={<AdminSettings />} />
       <Route path="/admin/homepage" element={<AdminHomepage />} />
+      <Route path="/admin/exercises" element={<AdminExercises />} />
 
         <Route path="/blog" element={<BlogListPage />} />
     <Route path="/blog/category/:categorySlug" element={<BlogCategoryPage />} />

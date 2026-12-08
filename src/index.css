@@ -851,3 +851,68 @@ select {
   --tw-gradient-to: color-mix(in srgb, var(--primary) 12%, transparent);
   --tw-gradient-stops: var(--tw-gradient-via-stops, var(--tw-gradient-position), var(--tw-gradient-from) var(--tw-gradient-from-position), var(--tw-gradient-to) var(--tw-gradient-to-position));
 }
+
+.fito-article h2,
+.fito-article h3,
+.fito-article h4 {
+  font-weight: 800;
+  line-height: 1.7;
+  margin: 1.4rem 0 0.6rem;
+}
+.fito-article h2 { font-size: 1.45rem; }
+.fito-article h3 { font-size: 1.2rem; }
+.fito-article h4 { font-size: 1.05rem; }
+.fito-article p { margin: 0 0 0.9rem; }
+.fito-article ul,
+.fito-article ol { margin: 0 0 0.9rem; padding-inline-start: 1.25rem; }
+.fito-article a { color: #007bff; text-decoration: underline; }
+.fito-article blockquote {
+  margin: 1rem 0;
+  padding: 0.75rem 1rem;
+  border-inline-start: 3px solid #007bff;
+  border-radius: 1rem;
+  background: #f4f8ff;
+}
+.fito-article mark { border-radius: 0.2rem; padding: 0 0.15rem; color: inherit; }
+.fito-article .fito-mark-yellow { background: #fde68a; }
+.fito-article .fito-mark-green { background: #bbf7d0; }
+.fito-article .fito-mark-blue { background: #bfdbfe; }
+.fito-article .fito-mark-pink { background: #fbcfe8; }
+.fito-article .fito-right { text-align: right; }
+.fito-article .fito-left { text-align: left; }
+.fito-article .fito-center { text-align: center; }
+.fito-article img { max-width: 100%; height: auto; border-radius: 1.25rem; }
+.fito-article figure {
+  width: min(420px, 85%);
+  margin: 1rem auto;
+}
+.fito-article figure img { width: 100%; display: block; }
+.fito-article figure.fito-size-s { width: min(220px, 70%); }
+.fito-article figure.fito-size-m { width: min(420px, 85%); }
+.fito-article figure.fito-size-l { width: 100%; }
+.fito-article figure.fito-right { margin-right: 0; margin-left: auto; }
+.fito-article figure.fito-left { margin-left: 0; margin-right: auto; }
+.fito-article figure.fito-center { margin-right: auto; margin-left: auto; }
+.fito-editor figure.fito-picked { outline: 2px solid #007bff; outline-offset: 4px; }
+.fito-article figcaption { margin-top: 0.35rem; text-align: center; font-size: 0.75rem; color: #6b7280; }
+.fito-article .fito-table { max-width: 100%; overflow-x: auto; }
+.fito-article table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
+.fito-article th,
+.fito-article td { border: 1px solid #e6eaf0; padding: 0.55rem 0.7rem; text-align: right; vertical-align: top; }
+.fito-article th { background: #f7fafe; }
+.fito-article .fito-embed { position: relative; width: 100%; margin: 1rem 0; padding-top: 56.25%; }
+.fito-article .fito-embed iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; border-radius: 1.25rem; }
+.fito-article pre { overflow-x: auto; border-radius: 1rem; background: #0f172a; color: #e2e8f0; padding: 0.9rem 1rem; }
+.fito-editor-shell .tox-tinymce {
+  border: 1px solid #e6eaf0;
+  border-radius: 1rem;
+  overflow: hidden;
+}
+.fito-editor-shell .tox .tox-toolbar, .fito-editor-shell .tox .tox-toolbar__primary, .fito-editor-shell .tox .tox-edit-area__iframe {
+  background: #fff;
+}
+.fito-editor[data-empty="true"]::before {
+  content: attr(data-placeholder);
+  color: #98a2b3;
+  pointer-events: none;
+}

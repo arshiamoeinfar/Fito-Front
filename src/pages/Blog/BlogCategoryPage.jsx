@@ -29,7 +29,17 @@ import {
 } from 'lucide-react';
 import BlogCard from './BlogCard';
 import BlogNavbar from './BlogNavbar';
+import { applyListingSeo, clearBlogSeo } from './applyBlogSeo';
 import { fetchCategories, fetchPostsByCategory } from './blogApi';
+
+function findCategory(list, slug) {
+  for (const item of list || []) {
+    if (item.slug === slug) return item;
+    const child = findCategory(item.children, slug);
+    if (child) return child;
+  }
+  return null;
+}
 
 const CATEGORY_ICONS = {
   Dumbbell,
@@ -55,10 +65,16 @@ export default function BlogCategoryPage() {
       .then(([cats, list]) => {
         if (!alive) return;
         setCategories(cats);
-        const found = cats.find((c) => c.slug === categorySlug) || null;
+        const found = findCategory(cats, categorySlug);
         setCategory(found);
         setPosts(list);
-        if (!found) setNotFound(true);
+        if (!found && list.length === 0) setNotFound(true);
+      })
+      .catch(() => {
+        if (!alive) return;
+        setNotFound(true);
+        setCategory(null);
+        setPosts([]);
       })
       .finally(() => {
         if (alive) setLoading(false);
@@ -69,7 +85,14 @@ export default function BlogCategoryPage() {
   }, [categorySlug]);
 
   useEffect(() => {
-    if (category) document.title = `${category.seo_title || category.name} | فیتو`;
+    if (!category) return undefined;
+    applyListingSeo({
+      title: category.seo_title || category.name,
+      description: category.meta_description || category.description || category.name,
+      path: `/blog/category/${category.slug}`,
+      type: 'CollectionPage',
+    });
+    return () => clearBlogSeo();
   }, [category]);
 
   const Icon = category ? CATEGORY_ICONS[category.icon] || Sparkles : Sparkles;

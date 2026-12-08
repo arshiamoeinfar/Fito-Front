@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 
 import { api, ApiError } from "../../api/client";
+import { settleAttempt } from "../../api/payment";
 import { CreditGauge, KindBars } from "./UsageVisuals";
 
 function formatNumber(value) {
@@ -111,6 +112,9 @@ export default function CreditUsage({ role }) {
   const [count, setCount] = useState("10");
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [gatewayChoices, setGatewayChoices] = useState(null);
+  const [pendingPackId, setPendingPackId] = useState(null);
+  const [pendingAmount, setPendingAmount] = useState(null);
 
   const base =
     role === "coach" ? "/api/v1/coach" : "/api/v1/athlete";
@@ -152,33 +156,26 @@ export default function CreditUsage({ role }) {
     };
   }, [role]);
 
-  async function payOpened(opened) {
+  async function payOpened(opened, gateway) {
     const started = await api(
       `${base}/orders/${opened.order.id}/attempts`,
       {
         method: "POST",
         body: {
           idempotency_key: `topup-${opened.order.id}-${Date.now()}`,
+          ...(gateway ? { gateway } : {}),
         },
       }
     );
 
-    const attempt = started.attempt ?? started;
-
-    await api("/api/v1/payments/test/callback", {
-      method: "POST",
-      body: {
-        attempt_id: attempt.id,
-        amount_irr: opened.order.price_irr,
-        gateway_reference: `topup-${attempt.id}-${Date.now()}`,
-      },
-    });
+    const settled = await settleAttempt(started, opened.order.price_irr);
+    if (!settled) return;
 
     await refresh();
     setNotice("کردیت خریداری‌شده با موفقیت به دوره فعلی اضافه شد.");
   }
 
-  async function buy(packId) {
+  async function buy(packId, gateway) {
     if (busy) return;
 
     setBusy(true);
@@ -186,12 +183,23 @@ export default function CreditUsage({ role }) {
     setNotice("");
 
     try {
+      if (!gateway) {
+        const options = await api("/api/v1/payments/gateways");
+        if (!options.sandbox && (options.gateways ?? []).length > 1) {
+          setPendingPackId(packId);
+          setGatewayChoices(options.gateways);
+          return;
+        }
+      }
+
       const opened = await api(`${base}/credit-orders`, {
         method: "POST",
         body: { pack_id: packId },
       });
 
-      await payOpened(opened);
+      setGatewayChoices(null);
+      setPendingPackId(null);
+      await payOpened(opened, gateway);
     } catch (caught) {
       setProblem(
         getError(caught, "خرید کردیت انجام نشد. دوباره تلاش کن.")
@@ -201,12 +209,12 @@ export default function CreditUsage({ role }) {
     }
   }
 
-  async function buyAmount(event) {
-    event.preventDefault();
+  async function buyAmount(event, gateway) {
+    event?.preventDefault?.();
 
     if (busy) return;
 
-    const credits = Number(count);
+    const credits = gateway && pendingAmount ? Number(pendingAmount) : Number(count);
 
     if (!Number.isInteger(credits) || credits < 1) {
       setProblem("تعداد کردیت باید یک عدد صحیح و بزرگ‌تر از صفر باشد.");
@@ -223,12 +231,24 @@ export default function CreditUsage({ role }) {
     setNotice("");
 
     try {
+      if (!gateway) {
+        const options = await api("/api/v1/payments/gateways");
+        if (!options.sandbox && (options.gateways ?? []).length > 1) {
+          setPendingPackId(null);
+          setPendingAmount(credits);
+          setGatewayChoices(options.gateways);
+          return;
+        }
+      }
+
       const opened = await api(`${base}/credit-orders`, {
         method: "POST",
         body: { credits },
       });
 
-      await payOpened(opened);
+      setGatewayChoices(null);
+      setPendingAmount(null);
+      await payOpened(opened, gateway);
     } catch (caught) {
       setProblem(
         getError(caught, "خرید کردیت انجام نشد. دوباره تلاش کن.")
@@ -306,6 +326,18 @@ export default function CreditUsage({ role }) {
 
       <div className="space-y-7 p-5 sm:p-7">
         {problem && <Message type="error">{problem}</Message>}
+        {gatewayChoices ? (
+          <div className="rounded-2xl bg-[#F5F7FB] p-4">
+            <p className="text-sm text-[#16324F]">درگاه پرداخت را انتخاب کن.</p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {gatewayChoices.map((item) => (
+                <button key={item.code} type="button" className="rounded-full bg-white px-4 py-2 text-sm text-[#007BFF]" disabled={busy} onClick={() => (pendingPackId ? buy(pendingPackId, item.code) : buyAmount(null, item.code))}>
+                  {item.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : null}
         {notice && <Message type="success">{notice}</Message>}
 
         {loading ? (

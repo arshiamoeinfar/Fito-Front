@@ -1,5 +1,4 @@
 import React, { useState } from "react";
-import { useNavigate } from "react-router-dom";
 import WorkoutAIReport from "./WorkoutAIReport";
 
 const DEFAULT_STATS = [
@@ -14,10 +13,9 @@ export default function SmartAnalysisCard({
   title = "تحلیل هوشمند",
   description = "این هفته عملکردت در تمرینات بالاتنه بهتر شده. قدرت پرس دمبل نسبت به شروع برنامه ۲۰٪ افزایش داشته، اما پیشرفت حرکات پشت بازو کمتر بوده است.",
   stats = DEFAULT_STATS,
-  reportTo,
+  report,
 })
 {
-  const navigate = useNavigate();
   const [isReportVisible, setIsReportVisible] = useState(false);
   return (
     <div
@@ -53,7 +51,7 @@ export default function SmartAnalysisCard({
       </button>
 
       {isReportVisible && (
-        <WorkoutAIReport onClose={() => setIsReportVisible(false)} />
+        <WorkoutAIReport report={report} onClose={() => setIsReportVisible(false)} />
       )}
     </div>
   );

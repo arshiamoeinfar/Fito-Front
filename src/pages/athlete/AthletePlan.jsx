@@ -13,7 +13,7 @@
 // ============================================================
 
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import {
   AlertCircle,
   ArrowLeft,
@@ -27,6 +27,7 @@ import {
 import Navbar from "../../Components/shared/Navbar/Navbar";
 import HeaderDashBoard from "../../Components/DashBoardAuth/HeaderDashBoard/HeaderDashBoard";
 import { api, ApiError } from "../../api/client";
+import { settleAttempt } from "../../api/payment";
 import CreditUsage from "../../Components/commerce/CreditUsage";
 
 const FEATURE_LABELS = {
@@ -57,9 +58,18 @@ function period(plan) {
 export default function AthletePlan() {
   const [plans, setPlans] = useState([]);
   const [access, setAccess] = useState(null);
+  const [searchParams] = useSearchParams();
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busyId, setBusyId] = useState(null);
+  const [gatewayChoices, setGatewayChoices] = useState(null);
+  const [pendingPlan, setPendingPlan] = useState(null);
+
+  useEffect(() => {
+    const payment = searchParams.get("payment");
+    if (payment === "paid") setNotice("پرداخت ثبت شد.");
+    if (payment === "failed") setError("پرداخت انجام نشد.");
+  }, [searchParams]);
 
   function load() {
     return Promise.all([
@@ -75,28 +85,36 @@ export default function AthletePlan() {
     load().catch((caught) => setError(errorText(caught)));
   }, []);
 
-  async function buy(plan) {
+  async function buy(plan, gateway) {
     setBusyId(plan.id);
     setError("");
     setNotice("");
 
     try {
+      if (!gateway) {
+        const options = await api("/api/v1/payments/gateways");
+        if (!options.sandbox && (options.gateways ?? []).length > 1) {
+          setPendingPlan(plan);
+          setGatewayChoices(options.gateways);
+          return;
+        }
+      }
+
       const opened = await api("/api/v1/athlete/orders", {
         method: "POST",
         body: { plan_id: plan.id },
       });
       const started = await api(`/api/v1/athlete/orders/${opened.order.id}/attempts`, {
         method: "POST",
-        body: { idempotency_key: `self-${plan.id}-${Date.now()}` },
-      });
-      await api("/api/v1/payments/test/callback", {
-        method: "POST",
         body: {
-          attempt_id: started.attempt.id,
-          amount_irr: opened.order.price_irr,
-          gateway_reference: `self-${started.attempt.id}-${Date.now()}`,
+          idempotency_key: `self-${plan.id}-${Date.now()}`,
+          ...(gateway ? { gateway } : {}),
         },
       });
+      setGatewayChoices(null);
+      setPendingPlan(null);
+      const settled = await settleAttempt(started, opened.order.price_irr);
+      if (!settled) return;
       await load();
       setNotice("پلن فعال شد. از ورزش یا تغذیه می‌توانی برنامه هوش مصنوعی بسازی.");
     } catch (caught) {
@@ -126,6 +144,19 @@ export default function AthletePlan() {
               >
                 <AlertCircle className="mt-1 h-5 w-5 shrink-0" aria-hidden="true" />
                 <p>{error}</p>
+              </div>
+            ) : null}
+
+            {gatewayChoices ? (
+              <div className="col-span-12 rounded-3xl bg-white p-5">
+                <p className="text-sm text-[#16324F]">درگاه پرداخت را انتخاب کن.</p>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {gatewayChoices.map((item) => (
+                    <button key={item.code} type="button" className="rounded-full bg-[#E8F1FF] px-4 py-2 text-sm text-[#007BFF]" disabled={busyId !== null} onClick={() => buy(pendingPlan, item.code)}>
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
               </div>
             ) : null}
 
